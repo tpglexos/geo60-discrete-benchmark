@@ -53,7 +53,7 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
             for marker in markers:
                 self.assertIn(marker, content, f"Falta métrica '{marker}' en {fname}")
 
-    def test_b_demo_html_v6_topology_angles_morphology_and_zenodo_doi(self) -> None:
+    def test_b_demo_html_v8_live_l1_verifier_real_pca_dft_and_rival_512b(self) -> None:
         html_path = STAGING_DIR / "demo.html"
         index_path = STAGING_DIR / "index.html"
         self.assertTrue(html_path.is_file(), "Falta demo.html")
@@ -65,37 +65,40 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
         for marker in (
             "Tomás Perez Gorojovsky",
             "https://doi.org/10.5281/zenodo.24899324",
-            # (a) Duelo interactivo de topología interna (0/1/2/3 huecos + star_5_solid)
-            "fourierCanvas",
-            "pcaCanvas",
-            "geo60Canvas",
-            "morphChartCanvas",
+            # Payloads reales Base64 + verificador L1 circular Z_240 en vivo en JS
+            "GEO60_REAL_NPZ_B64",
+            "evalCatalogB64",
+            "heldoutCatalogB64",
+            "decodeBase64ToUint8",
+            "function z240CircularL1Dist(",
+            "function runLiveL1Verifier(",
+            "liveQuerySelect",
+            "liveRankBody",
+            # Cálculos matemáticos reales en JS (DFT 1D + PCA 2x2)
+            "function computeRealContourDFT(",
+            "function computeRealPCAFromMask(",
+            "CÁLCULO LIVE EN JS",
+            "MÉTRICA IMPORTADA DE SUITE",
+            # Rival fuerte Fourier Multi-Contour (512 B) + Held-Out Organic (24 formas)
+            "Fourier Multi-Contour + Holes (512 B)",
+            "0.8222",
+            "0.9444",
+            "0.9833",
+            "Held-Out Organic",
+            "24 formas",
+            # Etiqueta explícita de interpolación lineal en sonda morfológica
+            "Curva interpolada linealmente entre 4 checkpoints medidos en suite (k = 9, 25, 45, 75 px)",
+            # Controles topológicos y angulares 17°/23°/30°/72° + tarjetas DRAM honestas
             'value="disk"',
             'value="annulus_1hole"',
             'value="plate_2holes"',
             'value="plate_3holes"',
             'value="star_5_solid"',
-            "0.0000",
-            "0.5000",
-            "0.7944",
-            "0.9742",
-            "1.0000",
-            "0.8963",
-            # (b) Control angular fuera de red (17°, 23°, 30° C12, 72° C5)
             "setAnglePreset(17)",
             "setAnglePreset(23)",
             "setAnglePreset(30)",
             "setAnglePreset(72)",
-            "0.6667",
-            "0.2472",
-            # (c) Simulador interactivo de falla morfológica (k=0..75 px)
             "morphSlider",
-            "setMorphPreset(25)",
-            "setMorphPreset(45)",
-            "setMorphPreset(75)",
-            "k=45 (0.60)",
-            "k=75 (0.40)",
-            # (d) Tarjetas honestas de ancho de banda DRAM (avx2_bandwidth_bench.c)
             "48.83 MiB",
             "195.31 MiB",
             "38.4 ns",
@@ -108,7 +111,10 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
             "buildExactSpectreHierarchy",
             "6.231e-8",
         ):
-            self.assertIn(marker, html, f"Falta marcador V6 '{marker}' en demo.html")
+            self.assertIn(marker, html, f"Falta marcador V8 '{marker}' en demo.html")
+
+        # Titular legacy eliminado
+        self.assertNotIn("Huecos: 0.0000 R@1 · 0.5000 AUC", html)
 
         # Cero scripts/hojas de estilo externas, cero CDN (solo enlace explícito al DOI Zenodo)
         self.assertIsNone(re.search(r"<script[^>]+src\s*=", html, flags=re.IGNORECASE))

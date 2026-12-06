@@ -1,2 +1,4 @@
-numpy>=1.24,<3.0
-opencv-python-headless>=4.8,<5.0
+# Pinned versions matching the audited CPU reference environment
+# (prevents PCA/ORB floating-point/keypoint drift across OpenCV/NumPy releases)
+numpy==2.4.3
+opencv-python-headless==4.13.0.92

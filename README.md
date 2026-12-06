@@ -125,9 +125,12 @@ Evaluación completamente fuera de muestra sobre 24 siluetas inéditas (**8 curv
 | ORB + BFMatcher | 5825 B | 0.5583 | `[0.4167, 0.6917]` | 0.7104 | 0.9435 | +1.95 |
 | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.1333 | `[0.0667, 0.1917]` | 0.2590 | 0.6051 | +0.36 |
 
-- **Lectura científica honesta (Geo60 vs. `Fourier Multi-Contour 512 B`):**
-  - En el catálogo geométrico base de 36 formas (con intervalos bootstrap solapados), **`Fourier Multi-Contour + Holes (512 B)` supera ligeramente a Geo60 en Recall@1** (`0.9444` vs. `0.8806` en rotación; `0.8222` vs. `0.7944` en pares de huecos) ocupando la mitad de bytes (`512 B float32`).
-  - Sin embargo, **Geo60 mantiene tres ventajas claras verificadas:** (1) en formas orgánicas/multi-perforadas fuera de muestra (`held_out_organic`), **Geo60 alcanza `1.0000` perfecto (`120/120`, `d = +3.50`; `1.0000` y `d = +4.24` en placas multi-perforadas)** mientras `Fourier Multi-Contour` baja a `0.9833` (`0.9500` en placas multi-perforadas, `d = +1.06`), (2) Geo60 ofrece **~1.9×–3.3× mayor separación estadística Cohen's $d$** frente a los descriptores de Fourier (`+2.17` vs. `+1.17` en rotación; `+3.50` vs. `+1.06` en held-out), y (3) Geo60 opera 100% en enteros `uint8` sin `float32` ni FFT en el bucle de búsqueda.
+- **Síntesis honesta (qué demuestran los datos frente a `Fourier Multi-Contour 512 B`):**
+  - En el catálogo geométrico base de 36 formas (con intervalos bootstrap solapados), **`Fourier Multi-Contour + Holes (512 B)` iguala o supera a Geo60 en Recall@1** (`0.9444` vs. `0.8806` en rotación; `0.8222` vs. `0.7944` en pares de huecos) ocupando la mitad de bytes (`512 B float32`). *(Nota metodológica: el estadístico $d$ de Cohen se reporta de forma descriptiva dentro de cada métrica y no debe usarse entre escalas distintas — L1 circular vs. coseno — como argumento de superioridad en Recall).*
+  - La propuesta de valor verificada de **Geo60** radica en su **arquitectura entera pura**:
+    1. **Representación entera compacta de `1024 B uint8` en $\mathbb{Z}[\zeta_{12}] / \mathbb{Z}_{240}$** sin `float32`, logrando `1.0000` (`120/120`, `1.0000` en placas multi-perforadas vs. `0.9500` de `Fourier Multi-Contour`) en el conjunto inédito fuera de muestra `held_out_organic`.
+    2. **Determinismo bit a bit entre arquitecturas (`x86_64` / `ARM64` / navegador JS)** sin redondeo de punto flotante ni deriva entre versiones de bibliotecas de álgebra lineal.
+    3. **Barrido SIMD directo (`uint8` L1 circular sin `DIV`)** a `1.92 ms` (`38.4 ns/comp.`, `top-1`) / `2.55 ms` (`50.9 ns/comp.`, full scan) sobre `50,000` firmas (`48.83 MiB`), sin extracción jerárquica de contornos (`RETR_CCOMP`) ni FFTs en el camino crítico de comparación.
 
 ---
 
@@ -158,6 +161,6 @@ Medición pública, autocontenida y verificada con error `0` (`gcc -O3 -march=na
 ### Modos de fallo conocidos y trade-offs medidos en vivo
 
 1. **Cierre topológico de huecos por ruido morfológico (`Prueba 4`):** `R@1 = 1.00` en `k = 9 px` y `25 px` (`0/5` colapsados), cae a **`0.60` en `k = 45 px`** (`2/5` huecos sellados mutan al gemelo sólido) y a **`0.40` en `k = 75 px`**.
-2. **Descriptores espectrales conscientes de huecos (`Fourier Multi-Contour 512 B`):** si tu aplicación admite búsqueda en `float32` con extracción de contornos jerárquicos y solo trabaja sobre plantillas geométricas limpias, `Fourier Multi-Contour` iguala o supera en Recall@1 sobre el catálogo base con la mitad de bytes (`512 B`), aunque con menor separación Cohen's $d$ (`+1.06..+1.17`) y ligera caída en placas orgánicas multi-perforadas fuera de muestra (`0.9833` vs. `1.0000` de Geo60).
+2. **Descriptores espectrales conscientes de huecos (`Fourier Multi-Contour 512 B`):** si tu aplicación admite punto flotante (`float32`), extracción jerárquica de contornos y FFTs, `Fourier Multi-Contour` iguala o supera en Recall@1 sobre plantillas geométricas limpias con `512 B` (la mitad de bytes); Geo60 se elige cuando priman la representación entera pura (`uint8`), el determinismo bit a bit sin `float32`, el barrido SIMD directo y la robustez en formas orgánicas multi-perforadas (`1.0000` vs. `0.9833` en `held_out_organic`).
 3. **Oclusión parcial severa (>25–30%), sub-muestreo extremo (`< 16×16` px) y deformación anisotrópica/perspectiva:** degradan el centroide, aplanan concavidades finas o rompen la similitud 2D.
 4. **Cuantización angular fuera de múltiplos de $1.5^\circ$:** error acotado $\le \pm 0.75^\circ$ (no apto para registro metrológico sub-grado).
