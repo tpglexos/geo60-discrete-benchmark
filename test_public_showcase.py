@@ -87,6 +87,7 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
             "demo.html",
             "index.html",
             "geo60_eval_signatures.npz",
+            "geo60_heldout_signatures.npz",
         }
         present = {p.name for p in _iter_public_files()}
         self.assertTrue(required.issubset(present), f"Faltan archivos: {required - present}")
@@ -208,16 +209,19 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
 
         t3 = res["test_3_public_baselines"]
         self.assertEqual(t3["catalog_size"], 36)
+        self.assertEqual(t3["ci_method"], "cluster_bootstrap_1000")
         self.assertEqual(t3["signatures_source"], "data/geo60_eval_signatures.npz")
         for rkey in ("scale_extreme", "rot_arbitrary", "hard_negatives"):
             self.assertIn(rkey, t3["regimes"])
             self.assertEqual(t3["regimes"][rkey]["query_count"], 360)
             methods = t3["regimes"][rkey]["methods"]
             self.assertIn("Geo60 (Z_240 u8, 1024 B)", methods)
+            self.assertIn("Fourier Multi-Contour + Holes (512 B)", methods)
             self.assertIn("Dense 32x32 int8 (1024 B)", methods)
             self.assertIn("Fourier 2D Contour (256 B)", methods)
             self.assertIn("PCA-32x32 f32 (4096 B)", methods)
             for st in methods.values():
+                self.assertEqual(st["ci_method"], "cluster_bootstrap_1000")
                 self.assertGreaterEqual(st["roc_auc"], 0.0)
                 self.assertLessEqual(st["roc_auc"], 1.0)
                 self.assertLessEqual(st["ci95_low"], st["recall_at_1"])
@@ -226,6 +230,7 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         self.assertIn("star_vs_polygon", hn_subs)
         self.assertIn("hole_topology", hn_subs)
         self.assertEqual(hn_subs["hole_topology"]["methods"]["Fourier 2D Contour (256 B)"]["recall_at_1"], 0.0)
+        self.assertGreater(hn_subs["hole_topology"]["methods"]["Fourier Multi-Contour + Holes (512 B)"]["recall_at_1"], 0.70)
         self.assertGreater(hn_subs["hole_topology"]["methods"]["Geo60 (Z_240 u8, 1024 B)"]["recall_at_1"], 0.70)
 
         t4 = res["test_4_off_grid_angular_stress"]
@@ -241,8 +246,10 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         self.assertEqual(t4["raster_phase_checks"]["star5_c5_72deg_exact_48_steps"]["z240_steps_for_72deg"], 48)
         self.assertGreater(t4["raster_phase_checks"]["star5_c5_72deg_exact_48_steps"]["corr_at_shift_48"], 0.99)
         self.assertIn("Geo60 (Z_240 u8, 1024 B)", t4["combined_stress_methods"])
+        self.assertIn("Fourier Multi-Contour + Holes (512 B)", t4["combined_stress_methods"])
         self.assertIn("Dense 32x32 int8 (1024 B)", t4["combined_stress_methods"])
         for st in t4["combined_stress_methods"].values():
+            self.assertEqual(st["ci_method"], "cluster_bootstrap_1000")
             self.assertGreaterEqual(st["roc_auc"], 0.0)
             self.assertLessEqual(st["roc_auc"], 1.0)
             self.assertLessEqual(st["ci95_low"], st["recall_at_1"])
@@ -251,6 +258,20 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         self.assertEqual([r["kernel_px"] for r in probe], [9, 25, 45, 75])
         self.assertEqual(probe[0]["geo60_recall_at_1"], 1.0)
         self.assertLess(probe[-1]["geo60_recall_at_1"], 1.0)
+
+        t5 = res["test_5_heldout_organic"]
+        self.assertEqual(t5["seed"], 1337)
+        self.assertEqual(t5["catalog_size"], 24)
+        self.assertEqual(t5["query_count"], 120)
+        self.assertEqual(t5["ci_method"], "cluster_bootstrap_1000")
+        self.assertEqual(t5["signatures_source"], "data/geo60_heldout_signatures.npz")
+        self.assertIn("Geo60 (Z_240 u8, 1024 B)", t5["methods"])
+        self.assertIn("Fourier Multi-Contour + Holes (512 B)", t5["methods"])
+        self.assertEqual(t5["methods"]["Geo60 (Z_240 u8, 1024 B)"]["n_clusters"], 24)
+        self.assertGreaterEqual(t5["methods"]["Geo60 (Z_240 u8, 1024 B)"]["recall_at_1"], 0.95)
+        # Verificar tamaño fijo exacto <= 512 B de Fourier Multi-Contour
+        sample_mask = bench._build_public_archetypes(256)[1]["mask"]
+        self.assertLessEqual(bench._fourier_multicontour_vec(sample_mask).nbytes, 512)
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ import cv2
 import numpy as np
 
 DATA_NPZ_PATH: Path = Path(__file__).resolve().parent / "data" / "geo60_eval_signatures.npz"
+HELDOUT_NPZ_PATH: Path = Path(__file__).resolve().parent / "data" / "geo60_heldout_signatures.npz"
 SQRT3_HALF: float = math.sqrt(3.0) * 0.5
 SQRT3_HALF_F32: np.float32 = np.float32(SQRT3_HALF)
 
@@ -71,19 +72,37 @@ def compute_roc_auc(pos_scores: Sequence[float], neg_scores: Sequence[float]) ->
     return float(max(0.0, min(1.0, u_stat / float(n_pos * n_neg))))
 
 
-def wilson_ci95(successes: int, total: int, z: float = 1.959963984540054) -> Tuple[float, float]:
-    """Intervalo de confianza del 95% de Wilson para proporciones binomiales (Recall@1)."""
-    if total <= 0:
-        return (0.0, 0.0)
-    p = float(successes) / float(total)
-    n = float(total)
-    z2 = z * z
-    denom = 1.0 + z2 / n
-    center = (p + z2 / (2.0 * n)) / denom
-    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
-    lo = max(0.0, center - half)
-    hi = min(1.0, center + half)
-    return (round(lo, 4), round(hi, 4))
+def cluster_bootstrap_ci95(
+    hit_flags: Sequence[float],
+    cluster_ids: Sequence[int],
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> Tuple[float, float, int]:
+    """Bootstrap por bloque agrupado a nivel de arquetipo (1,000 remuestreos, percentiles 2.5 y 97.5).
+
+    Evita la sobreconfianza de intervalos binomiales i.i.d. cuando múltiples consultas
+    provienen de perturbaciones del mismo arquetipo base.
+    """
+    n_q = len(hit_flags)
+    if n_q == 0:
+        return (0.0, 0.0, 0)
+    buckets: Dict[int, List[float]] = {}
+    for h, cid in zip(hit_flags, cluster_ids):
+        buckets.setdefault(int(cid), []).append(float(h))
+    keys = sorted(buckets.keys())
+    k_clusters = len(keys)
+    c_hits = np.array([sum(buckets[k]) for k in keys], dtype=np.float64)
+    c_cnts = np.array([len(buckets[k]) for k in keys], dtype=np.float64)
+    if k_clusters <= 1:
+        p = float(c_hits.sum() / max(1.0, c_cnts.sum()))
+        return (round(p, 4), round(p, 4), k_clusters)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, k_clusters, size=(int(n_boot), k_clusters))
+    boot_hits = c_hits[idx].sum(axis=1)
+    boot_cnts = np.maximum(1.0, c_cnts[idx].sum(axis=1))
+    boot_rates = boot_hits / boot_cnts
+    lo, hi = np.percentile(boot_rates, [2.5, 97.5])
+    return (round(float(max(0.0, lo)), 4), round(float(min(1.0, hi)), 4), k_clusters)
 
 
 def compute_cohens_d(pos_scores: Sequence[float], neg_scores: Sequence[float]) -> float:
@@ -924,6 +943,113 @@ def _fourier_2d_vec(mask: np.ndarray, n_samples: int = 256, n_harmonics: int = 3
     return (mags / norm).astype(np.float32) if norm > 1e-12 else mags
 
 
+def _contour_fft_mags(cnt_xy: np.ndarray, n_samples: int, n_harmonics: int) -> np.ndarray:
+    """Magnitudes normalizadas de ±n_harmonics armónicos complejos sobre un contorno cerrado."""
+    dim = 2 * n_harmonics
+    if cnt_xy.shape[0] < 4:
+        return np.zeros(dim, dtype=np.float32)
+    closed = np.vstack([cnt_xy, cnt_xy[0:1]])
+    diffs = np.diff(closed, axis=0)
+    seg_len = np.hypot(diffs[:, 0], diffs[:, 1])
+    cum = np.concatenate([[0.0], np.cumsum(seg_len)])
+    total_len = float(cum[-1])
+    if total_len <= 1e-9:
+        return np.zeros(dim, dtype=np.float32)
+    s_uni = np.linspace(0.0, total_len, n_samples, endpoint=False)
+    xs = np.interp(s_uni, cum, closed[:, 0])
+    ys = np.interp(s_uni, cum, closed[:, 1])
+    z = (xs - float(np.mean(xs))) + 1j * (ys - float(np.mean(ys)))
+    fft_z = np.fft.fft(z)
+    mags = np.concatenate([np.abs(fft_z[1 : 1 + n_harmonics]), np.abs(fft_z[-n_harmonics:])]).astype(np.float32)
+    norm = float(np.linalg.norm(mags))
+    return (mags / norm).astype(np.float32) if norm > 1e-12 else mags
+
+
+def _fourier_multicontour_vec(mask: np.ndarray) -> np.ndarray:
+    """Descriptor espectral justo Fourier Multi-Contorno + Huecos (<= 512 B: 128 float32 = 512 B).
+
+    Usa cv2.RETR_CCOMP para combinar:
+      - 64 float32 (256 B): armónicos normalizados del contorno externo (±32).
+      - 48 float32 (192 B): promedio ponderado por área de los armónicos de contornos internos (±24).
+      - 16 float32 ( 64 B): conteo de huecos, ratios de área normalizados respecto al área externa,
+        distancias radiales normalizadas, circularidad de huecos, espaciado entre huecos y solidez.
+    Invariante a traslación, escala uniforme, rotación arbitraria y consciente de perforaciones.
+    """
+    b = (mask > 0).astype(np.uint8) * 255
+    contours, hier = cv2.findContours(b, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    if not contours or hier is None:
+        return np.zeros(128, dtype=np.float32)
+
+    h0 = hier[0]
+    ext_candidates = [i for i in range(len(contours)) if h0[i, 3] == -1]
+    if not ext_candidates:
+        return np.zeros(128, dtype=np.float32)
+    ext_idx = max(ext_candidates, key=lambda i: cv2.contourArea(contours[i]))
+    ext_cnt = contours[ext_idx]
+    ext_area = max(1.0, float(cv2.contourArea(ext_cnt)))
+    ext_xy = ext_cnt.reshape(-1, 2).astype(np.float64)
+    ext_cx = float(np.mean(ext_xy[:, 0]))
+    ext_cy = float(np.mean(ext_xy[:, 1]))
+    ext_rad = math.sqrt(ext_area / math.pi)
+    outer_fft = _contour_fft_mags(ext_xy, n_samples=256, n_harmonics=32)  # 64 floats
+
+    # Contornos internos hijos directos del contorno externo
+    hole_infos: List[Tuple[float, np.ndarray, float, float, float]] = []
+    for i in range(len(contours)):
+        if h0[i, 3] == ext_idx:
+            ha = float(cv2.contourArea(contours[i]))
+            if ha >= 4.0:
+                h_xy = contours[i].reshape(-1, 2).astype(np.float64)
+                h_cx = float(np.mean(h_xy[:, 0]))
+                h_cy = float(np.mean(h_xy[:, 1]))
+                perim = max(1e-6, float(cv2.arcLength(contours[i], True)))
+                circ = min(1.0, (4.0 * math.pi * ha) / (perim * perim))
+                hole_infos.append((ha, h_xy, h_cx, h_cy, circ))
+    hole_infos.sort(key=lambda t: t[0], reverse=True)
+
+    holes_fft = np.zeros(48, dtype=np.float32)
+    topo = np.zeros(16, dtype=np.float32)
+    n_holes = len(hole_infos)
+    total_hole_area = sum(t[0] for t in hole_infos)
+    hull_area = max(ext_area, float(cv2.contourArea(cv2.convexHull(ext_cnt))))
+    net_area = max(0.0, ext_area - total_hole_area)
+
+    topo[0] = min(float(n_holes), 8.0) / 8.0
+    topo[1] = min(1.0, total_hole_area / ext_area)
+    if n_holes > 0:
+        w_sum = 0.0
+        acc_h = np.zeros(48, dtype=np.float64)
+        for idx, (ha, h_xy, h_cx, h_cy, circ) in enumerate(hole_infos):
+            hf = _contour_fft_mags(h_xy, n_samples=128, n_harmonics=24)
+            acc_h += ha * hf.astype(np.float64)
+            w_sum += ha
+            if idx < 4:
+                topo[2 + idx] = min(1.0, ha / ext_area)
+                topo[6 + idx] = min(2.0, math.hypot(h_cx - ext_cx, h_cy - ext_cy) / max(1e-6, ext_rad)) * 0.5
+                topo[10 + idx] = circ
+        if w_sum > 1e-9:
+            acc_h /= w_sum
+            hn = float(np.linalg.norm(acc_h))
+            if hn > 1e-12:
+                holes_fft = (acc_h / hn).astype(np.float32)
+        if n_holes >= 2:
+            dists = []
+            for i in range(min(n_holes, 6)):
+                for j in range(i + 1, min(n_holes, 6)):
+                    dists.append(math.hypot(hole_infos[i][2] - hole_infos[j][2], hole_infos[i][3] - hole_infos[j][3]))
+            topo[14] = min(2.0, float(np.mean(dists)) / max(1e-6, ext_rad)) * 0.5
+    topo[15] = max(0.0, min(1.0, (hull_area - net_area) / max(1.0, hull_area)))
+
+    # Combinación ponderada fija (128 float32 = 512 B exactos)
+    vec = np.concatenate([
+        outer_fft * np.float32(0.55),
+        holes_fft * np.float32(0.35),
+        topo * np.float32(0.85),
+    ]).astype(np.float32)
+    vnorm = float(np.linalg.norm(vec))
+    return (vec / vnorm).astype(np.float32) if vnorm > 1e-12 else vec
+
+
 def _pca_dense_vec(mask: np.ndarray) -> np.ndarray:
     """Grilla densa 32x32 float32 (4096 B) alineada previamente por ejes principales (PCA).
 
@@ -1182,16 +1308,24 @@ def _z240_geo60_norm_scores(cat_u8: np.ndarray, q_u8: np.ndarray) -> np.ndarray:
     return raw_scores.astype(np.float64) / 61440.0
 
 
-def _summarize_retrieval(ranks: Sequence[float], pos: Sequence[float], neg: Sequence[float]) -> Dict[str, Any]:
+def _summarize_retrieval(
+    ranks: Sequence[float],
+    cluster_ids: Sequence[int],
+    pos: Sequence[float],
+    neg: Sequence[float],
+) -> Dict[str, Any]:
     n_q = len(ranks)
-    hits = sum(1 for r in ranks if r == 1.0)
-    ci_lo, ci_hi = wilson_ci95(hits, n_q)
+    hit_flags = [1.0 if r == 1.0 else 0.0 for r in ranks]
+    hits = int(sum(hit_flags))
+    ci_lo, ci_hi, n_clusters = cluster_bootstrap_ci95(hit_flags, cluster_ids, n_boot=1000, seed=42)
     return {
-        "hits": int(hits),
+        "hits": hits,
         "total": int(n_q),
+        "n_clusters": int(n_clusters),
         "recall_at_1": round(float(hits) / float(max(1, n_q)), 4),
         "ci95_low": ci_lo,
         "ci95_high": ci_hi,
+        "ci_method": "cluster_bootstrap_1000",
         "mrr": round(float(np.mean([1.0 / r for r in ranks])), 4) if n_q else 0.0,
         "roc_auc": round(compute_roc_auc(pos, neg), 4),
         "margin": round(float(np.mean(pos) - np.mean(neg)), 4) if (pos and neg) else 0.0,
@@ -1208,6 +1342,7 @@ def _evaluate_query_set(
     cat_dense_i8: np.ndarray,
     cat_orb: Sequence[np.ndarray],
     cat_fourier: np.ndarray,
+    cat_fourier_mc: np.ndarray,
     cat_pca: np.ndarray,
     orb: Any,
     bf: Any,
@@ -1217,6 +1352,7 @@ def _evaluate_query_set(
 ) -> Dict[str, Any]:
     methods = (
         "Geo60 (Z_240 u8, 1024 B)",
+        "Fourier Multi-Contour + Holes (512 B)",
         "Fourier 2D Contour (256 B)",
         "PCA-32x32 f32 (4096 B)",
         "Dense 32x32 f32 (4096 B)",
@@ -1224,11 +1360,11 @@ def _evaluate_query_set(
         f"ORB + BFMatcher ({orb_bytes} B)",
         "Hu Moments (56 B)",
     )
-    acc: Dict[str, Dict[str, List[float]]] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
-    sub_acc: Dict[str, Dict[str, Dict[str, List[float]]]] = {}
+    acc: Dict[str, Dict[str, List[Any]]] = {m: {"ranks": [], "cids": [], "pos": [], "neg": []} for m in methods}
+    sub_acc: Dict[str, Dict[str, Dict[str, List[Any]]]] = {}
     if sub_tags:
         for st in sub_tags:
-            sub_acc[st] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
+            sub_acc[st] = {m: {"ranks": [], "cids": [], "pos": [], "neg": []} for m in methods}
 
     for qi, item in enumerate(qlist):
         gt_id = int(item["gt_id"])
@@ -1237,6 +1373,7 @@ def _evaluate_query_set(
         tag = str(item.get("tag", ""))
 
         s_g60 = _z240_geo60_norm_scores(cat_geo60, geo60_q_sigs[qi])
+        s_fmc = (cat_fourier_mc @ _fourier_multicontour_vec(qm)).astype(np.float64)
         s_fd = (cat_fourier @ _fourier_2d_vec(qm)).astype(np.float64)
         s_pca = (cat_pca @ _pca_dense_vec(qm)).astype(np.float64)
         s_den = (cat_dense @ _dense_vec(qm)).astype(np.float64)
@@ -1244,7 +1381,7 @@ def _evaluate_query_set(
         s_orb = _orb_scores(_orb_des(qm, orb), cat_orb, bf)
         s_hu = 1.0 / (1.0 + np.linalg.norm(cat_hu - _hu_vec(qm)[None, :], axis=1))
 
-        for m_name, sc in zip(methods, (s_g60, s_fd, s_pca, s_den, s_i8, s_orb, s_hu)):
+        for m_name, sc in zip(methods, (s_g60, s_fmc, s_fd, s_pca, s_den, s_i8, s_orb, s_hu)):
             pv = float(sc[gt_id])
             higher = int(np.sum(sc > pv + 1e-12))
             ties = int(np.sum(np.abs(sc - pv) <= 1e-12)) - 1
@@ -1252,22 +1389,27 @@ def _evaluate_query_set(
             neg_vals = [float(sc[hn_id])] if hn_id is not None else [float(sc[cid]) for cid in range(n_cat) if cid != gt_id]
 
             acc[m_name]["ranks"].append(float(rank))
+            acc[m_name]["cids"].append(gt_id)
             acc[m_name]["pos"].append(pv)
             acc[m_name]["neg"].extend(neg_vals)
             if sub_tags and tag in sub_acc:
                 sub_acc[tag][m_name]["ranks"].append(float(rank))
+                sub_acc[tag][m_name]["cids"].append(gt_id)
                 sub_acc[tag][m_name]["pos"].append(pv)
                 sub_acc[tag][m_name]["neg"].extend(neg_vals)
 
     out: Dict[str, Any] = {
         "query_count": len(qlist),
-        "methods": {m: _summarize_retrieval(acc[m]["ranks"], acc[m]["pos"], acc[m]["neg"]) for m in methods},
+        "methods": {m: _summarize_retrieval(acc[m]["ranks"], acc[m]["cids"], acc[m]["pos"], acc[m]["neg"]) for m in methods},
     }
     if sub_tags:
         out["sub_regimes"] = {
             st: {
                 "query_count": len(sub_acc[st][methods[0]]["ranks"]),
-                "methods": {m: _summarize_retrieval(sub_acc[st][m]["ranks"], sub_acc[st][m]["pos"], sub_acc[st][m]["neg"]) for m in methods},
+                "methods": {
+                    m: _summarize_retrieval(sub_acc[st][m]["ranks"], sub_acc[st][m]["cids"], sub_acc[st][m]["pos"], sub_acc[st][m]["neg"])
+                    for m in methods
+                },
             }
             for st in sub_tags
         }
@@ -1279,7 +1421,7 @@ def run_test_3_public_baselines(
     datasets: Optional[Dict[str, List[Dict[str, Any]]]] = None,
     npz_data: Optional[Dict[str, np.ndarray]] = None,
 ) -> Dict[str, Any]:
-    """Prueba 3: Evaluación en vivo (36 arquetipos, 360 consultas/régimen, IC 95% Wilson).
+    """Prueba 3: Evaluación en vivo (36 arquetipos, 360 consultas/régimen, Bootstrap 95% por cluster).
 
     Calcula en vivo todas las métricas de Geo60 desde data/geo60_eval_signatures.npz
     usando la distancia L1 circular pública en Z_240 (cero constantes fijas).
@@ -1298,6 +1440,7 @@ def run_test_3_public_baselines(
     cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs_list])
     cat_orb = [_orb_des(a["mask"], orb) for a in archs_list]
     cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs_list])
+    cat_fourier_mc = np.vstack([_fourier_multicontour_vec(a["mask"]) for a in archs_list])
     cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs_list])
     orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
 
@@ -1316,6 +1459,7 @@ def run_test_3_public_baselines(
             cat_dense_i8,
             cat_orb,
             cat_fourier,
+            cat_fourier_mc,
             cat_pca,
             orb,
             bf,
@@ -1327,6 +1471,7 @@ def run_test_3_public_baselines(
     return {
         "catalog_size": n_cat,
         "orb_avg_bytes": orb_bytes,
+        "ci_method": "cluster_bootstrap_1000",
         "signatures_source": "data/geo60_eval_signatures.npz",
         "regimes": out_regimes,
     }
@@ -1442,6 +1587,7 @@ def run_test_4_off_grid_angular_stress(
     cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs_list])
     cat_orb = [_orb_des(a["mask"], orb) for a in archs_list]
     cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs_list])
+    cat_fourier_mc = np.vstack([_fourier_multicontour_vec(a["mask"]) for a in archs_list])
     cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs_list])
     orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
 
@@ -1454,6 +1600,7 @@ def run_test_4_off_grid_angular_stress(
         cat_dense_i8,
         cat_orb,
         cat_fourier,
+        cat_fourier_mc,
         cat_pca,
         orb,
         bf,
@@ -1509,6 +1656,194 @@ def run_test_4_off_grid_angular_stress(
 
 
 # ---------------------------------------------------------------------------
+# Prueba 5 — Conjunto Reservado Fuera de Muestra (held_out_organic, seed=1337)
+# ---------------------------------------------------------------------------
+
+def build_heldout_organic_dataset(seed: int = 1337, size: int = 256) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Genera 24 formas nuevas fuera de muestra (seed=1337) x 5 perturbaciones = 120 consultas.
+
+    Familias estrictamente disjuntas del catálogo base de 36 arquetipos:
+      - 8 curvas spline/armónicas orgánicas cerradas (organic_blob_0..7)
+      - 8 piezas asimétricas con muescas y pestañas (notched_part_0..7)
+      - 8 placas multi-perforadas irregulares con 1..4 huecos variados (multi_hole_plate_0..7)
+    """
+    rng = np.random.default_rng(int(seed))
+    c = float(size) * 0.5
+    base_r = float(size) * 0.34
+    thetas = np.linspace(0.0, 2.0 * math.pi, 180, endpoint=False)
+    archs: List[Dict[str, Any]] = []
+
+    def _organic_poly(r0: float, amps: Sequence[float], phases: Sequence[float], stretch_x: float = 1.0) -> np.ndarray:
+        rad = np.full_like(thetas, r0)
+        for k_idx, (a, ph) in enumerate(zip(amps, phases), start=2):
+            rad += r0 * a * np.cos(k_idx * thetas + ph)
+        rad = np.clip(rad, r0 * 0.42, r0 * 1.18)
+        xs = c + stretch_x * rad * np.cos(thetas)
+        ys = c + (1.0 / max(0.75, stretch_x)) * rad * np.sin(thetas)
+        return np.round(np.stack([xs, ys], axis=1)).astype(np.int32)
+
+    # 1..8: Curvas spline orgánicas cerradas
+    for i in range(8):
+        amps = rng.uniform(0.06, 0.22, size=5) * np.array([1.0, 0.85, 0.65, 0.45, 0.30])
+        phases = rng.uniform(0.0, 2.0 * math.pi, size=5)
+        sx = float(rng.uniform(0.84, 1.16))
+        m = np.zeros((size, size), dtype=np.uint8)
+        cv2.fillPoly(m, [_organic_poly(base_r * 0.96, amps, phases, stretch_x=sx)], 255, lineType=cv2.LINE_8)
+        archs.append({"id": len(archs), "name": f"organic_blob_{i}", "family": "organic_spline", "mask": m})
+
+    # 9..16: Piezas mecánicas asimétricas con muescas y pestañas
+    for i in range(8):
+        m = np.zeros((size, size), dtype=np.uint8)
+        hw = float(rng.uniform(0.28, 0.36)) * size
+        hh = float(rng.uniform(0.22, 0.33)) * size
+        ch0 = float(rng.uniform(0.04, 0.14)) * size
+        ch1 = float(rng.uniform(0.02, 0.12)) * size
+        pts = np.array([
+            [c - hw + ch0, c - hh],
+            [c + hw, c - hh],
+            [c + hw, c + hh - ch1],
+            [c + hw - ch1, c + hh],
+            [c - hw, c + hh],
+            [c - hw, c - hh + ch0],
+        ], dtype=np.float64)
+        cv2.fillPoly(m, [np.round(pts).astype(np.int32)], 255, lineType=cv2.LINE_8)
+        # Pestaña asimétrica
+        tab_x = int(round(c + rng.uniform(-0.45, 0.45) * hw))
+        tab_w = int(round(rng.uniform(0.16, 0.26) * hw))
+        tab_h = int(round(rng.uniform(0.14, 0.24) * hh))
+        cv2.rectangle(m, (tab_x - tab_w, int(round(c - hh)) - tab_h), (tab_x + tab_w, int(round(c - hh)) + 2), 255, -1, lineType=cv2.LINE_8)
+        # 2 muescas en bordes distintos (rectangular y triangular/circular)
+        n_notches = 2 + (i % 2)
+        for ni in range(n_notches):
+            side = (i + ni) % 4
+            off = float(rng.uniform(-0.45, 0.45))
+            nr = int(round(rng.uniform(11, 20)))
+            if side == 0:
+                nx, ny = int(round(c + off * hw)), int(round(c + hh))
+            elif side == 1:
+                nx, ny = int(round(c + hw)), int(round(c + off * hh))
+            elif side == 2:
+                nx, ny = int(round(c - hw)), int(round(c + off * hh))
+            else:
+                nx, ny = int(round(c + off * hw)), int(round(c - hh))
+            if ni % 2 == 0:
+                cv2.circle(m, (nx, ny), nr, 0, -1, lineType=cv2.LINE_8)
+            else:
+                cv2.rectangle(m, (nx - nr, ny - nr), (nx + nr, ny + nr), 0, -1, lineType=cv2.LINE_8)
+        archs.append({"id": len(archs), "name": f"notched_part_{i}", "family": "notched_asym", "mask": m})
+
+    # 17..24: Placas multi-perforadas irregulares (1..4 huecos asimétricos)
+    for i in range(8):
+        m = np.zeros((size, size), dtype=np.uint8)
+        amps = rng.uniform(0.04, 0.12, size=4) * np.array([1.0, 0.75, 0.55, 0.35])
+        phases = rng.uniform(0.0, 2.0 * math.pi, size=4)
+        cv2.fillPoly(m, [_organic_poly(base_r * 1.02, amps, phases, stretch_x=float(rng.uniform(0.92, 1.08)))], 255, lineType=cv2.LINE_8)
+        n_holes = 1 + (i % 4)  # 1, 2, 3, 4, 1, 2, 3, 4 huecos
+        base_ang = float(rng.uniform(0.0, 2.0 * math.pi))
+        for hi in range(n_holes):
+            if n_holes == 1:
+                hx = int(round(c + rng.uniform(-0.16, 0.16) * base_r))
+                hy = int(round(c + rng.uniform(-0.16, 0.16) * base_r))
+                hr = int(round(rng.uniform(0.28, 0.38) * base_r))
+            else:
+                ang = base_ang + hi * (2.0 * math.pi / n_holes) + float(rng.uniform(-0.18, 0.18))
+                dist = float(rng.uniform(0.34, 0.44)) * base_r
+                hx = int(round(c + dist * math.cos(ang)))
+                hy = int(round(c + dist * math.sin(ang)))
+                hr = int(round(rng.uniform(0.16, 0.22) * base_r))
+            if (i + hi) % 3 == 0:
+                cv2.rectangle(m, (hx - hr, hy - int(hr * 0.75)), (hx + hr, hy + int(hr * 0.75)), 0, -1, lineType=cv2.LINE_8)
+            else:
+                cv2.circle(m, (hx, hy), hr, 0, -1, lineType=cv2.LINE_8)
+        archs.append({"id": len(archs), "name": f"multi_hole_plate_{i}", "family": "multi_hole_plate", "mask": m})
+
+    assert len(archs) == 24
+    perturbs = (
+        (19.0, 0.80, 6, -5),
+        (57.0, 1.25, -7, 4),
+        (113.0, 0.65, 5, 7),
+        (197.0, 1.35, -8, -6),
+        (283.0, 0.90, 4, -8),
+    )
+    queries: List[Dict[str, Any]] = []
+    for a in archs:
+        for deg, sc_f, tx, ty in perturbs:
+            queries.append({
+                "gt_id": a["id"],
+                "mask": _perturb_off_grid(a["mask"], deg, sc_f, tx, ty),
+                "hn_id": None,
+                "tag": a["family"],
+            })
+    assert len(queries) == 120
+    return archs, queries
+
+
+def _load_heldout_npz(archs: Sequence[Dict[str, Any]], npz_path: Path = HELDOUT_NPZ_PATH) -> Dict[str, np.ndarray]:
+    if not npz_path.is_file():
+        raise FileNotFoundError(f"Falta archivo held-out Geo60: {npz_path}")
+    with np.load(npz_path, allow_pickle=False) as z:
+        data = {k: z[k] for k in z.files}
+    expected_names = [a["name"] for a in archs]
+    loaded_names = [str(x) for x in data["catalog_names"].tolist()]
+    if loaded_names != expected_names:
+        raise ValueError("El catálogo en geo60_heldout_signatures.npz no coincide con las 24 formas held_out_organic")
+    for k in ("catalog_sigs", "query_sigs"):
+        arr = data[k]
+        if arr.dtype != np.uint8 or arr.ndim != 2 or arr.shape[1] != 1024 or int(arr.max()) >= 240:
+            raise ValueError(f"Arreglo inválido '{k}' en held-out .npz")
+    return data
+
+
+def run_test_5_heldout_organic(
+    seed: int = 1337,
+    npz_path: Path = HELDOUT_NPZ_PATH,
+) -> Dict[str, Any]:
+    """Prueba 5: Evaluación fuera de muestra (held_out_organic, seed=1337, 24 formas, 120 consultas)."""
+    archs, queries = build_heldout_organic_dataset(seed=seed, size=256)
+    g60 = _load_heldout_npz(archs, npz_path=npz_path)
+    n_cat = len(archs)
+
+    orb = cv2.ORB_create(nfeatures=256, edgeThreshold=11, patchSize=21)
+    bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+    cat_geo60 = g60["catalog_sigs"]
+    cat_hu = np.vstack([_hu_vec(a["mask"]) for a in archs])
+    cat_dense = np.vstack([_dense_vec(a["mask"]) for a in archs])
+    cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs])
+    cat_orb = [_orb_des(a["mask"], orb) for a in archs]
+    cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs])
+    cat_fourier_mc = np.vstack([_fourier_multicontour_vec(a["mask"]) for a in archs])
+    cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs])
+    orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
+
+    ev = _evaluate_query_set(
+        queries,
+        g60["query_sigs"],
+        cat_geo60,
+        cat_hu,
+        cat_dense,
+        cat_dense_i8,
+        cat_orb,
+        cat_fourier,
+        cat_fourier_mc,
+        cat_pca,
+        orb,
+        bf,
+        orb_bytes,
+        n_cat,
+        sub_tags=("organic_spline", "notched_asym", "multi_hole_plate"),
+    )
+    return {
+        "seed": int(seed),
+        "catalog_size": n_cat,
+        "query_count": ev["query_count"],
+        "ci_method": "cluster_bootstrap_1000",
+        "signatures_source": "data/geo60_heldout_signatures.npz",
+        "methods": ev["methods"],
+        "sub_regimes": ev["sub_regimes"],
+    }
+
+
+# ---------------------------------------------------------------------------
 # CLI y salida legible
 # ---------------------------------------------------------------------------
 
@@ -1527,6 +1862,7 @@ def run_all(
     npz_data = _load_geo60_eval_npz(archs)
     p3 = run_test_3_public_baselines(archs=archs, datasets=datasets, npz_data=npz_data)
     p4 = run_test_4_off_grid_angular_stress(archs=archs, datasets=datasets, npz_data=npz_data)
+    p5 = run_test_5_heldout_organic(seed=1337)
     return {
         "meta": {
             "seed": int(seed),
@@ -1540,6 +1876,7 @@ def run_all(
         "test_2_l1_cache_and_search": p2,
         "test_3_public_baselines": p3,
         "test_4_off_grid_angular_stress": p4,
+        "test_5_heldout_organic": p5,
     }
 
 
@@ -1576,21 +1913,26 @@ def _print_summary(res: Dict[str, Any]) -> None:
         )
 
     t3 = res["test_3_public_baselines"]
-    print(f"\n[Prueba 3] Evaluación EN VIVO desde {t3['signatures_source']} ({t3['catalog_size']} arquetipos, IC 95% Wilson):")
+    print(f"\n[Prueba 3] Evaluación EN VIVO desde {t3['signatures_source']} ({t3['catalog_size']} arquetipos, IC 95% Bootstrap 1,000 clusters):")
     for rkey, reg in t3["regimes"].items():
         print(f"  Régimen: {rkey} (Q={reg['query_count']})")
         for m_name, st in reg["methods"].items():
             print(
-                f"    * {m_name:28s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
+                f"    * {m_name:37s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
                 f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
             )
         if "sub_regimes" in reg:
             for skey, sreg in reg["sub_regimes"].items():
                 print(f"    -- Sub-régimen: {skey} (Q={sreg['query_count']})")
-                for m_name in ("Geo60 (Z_240 u8, 1024 B)", "Fourier 2D Contour (256 B)", "PCA-32x32 f32 (4096 B)"):
+                for m_name in (
+                    "Geo60 (Z_240 u8, 1024 B)",
+                    "Fourier Multi-Contour + Holes (512 B)",
+                    "Fourier 2D Contour (256 B)",
+                    "PCA-32x32 f32 (4096 B)",
+                ):
                     st = sreg["methods"][m_name]
                     print(
-                        f"       {m_name:26s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
+                        f"       {m_name:37s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
                         f"AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
                     )
 
@@ -1602,10 +1944,10 @@ def _print_summary(res: Dict[str, Any]) -> None:
     for akey, qa in t4["key_angle_quantization"].items():
         tag = "EXACTO" if qa["exact_phase"] else f"err={qa['signed_err_deg']:+.2f}°"
         print(f"  - {akey:6s} -> paso {qa['z240_step']:3d}/240 ({qa['reconstructed_deg']:5.1f}°) [{tag}]")
-    print(f"  Estrés combinado rasterizado EN VIVO (Q={t4['combined_stress_query_count']}, 17°/23°/72°/113°/217°, 0.75x..1.35x, traslación + aliasing):")
+    print(f"  Estrés combinado rasterizado EN VIVO (Q={t4['combined_stress_query_count']}, Bootstrap 36 clusters):")
     for m_name, st in t4["combined_stress_methods"].items():
         print(
-            f"    * {m_name:28s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
+            f"    * {m_name:37s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
             f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
         )
     print("  Sonda de fallo topológico (cierre morfológico de huecos, Geo60 EN VIVO desde .npz):")
@@ -1614,6 +1956,14 @@ def _print_summary(res: Dict[str, Any]) -> None:
             f"    - kernel={row['kernel_px']:2d}px: huecos_colapsados={row['holes_collapsed_count']}/{row['queries']} | "
             f"Geo60 R@1={row['geo60_recall_at_1']:.2f} | muta_a_sólido={row['flipped_to_solid_twin']}/{row['queries']} | "
             f"score_gt={row['mean_gt_score']:.4f} vs score_sólido={row['mean_solid_twin_score']:.4f}"
+        )
+
+    t5 = res["test_5_heldout_organic"]
+    print(f"\n[Prueba 5] Conjunto Held-Out fuera de muestra '{t5['signatures_source']}' (seed={t5['seed']}, {t5['catalog_size']} formas nuevas, Q={t5['query_count']}, Bootstrap 24 clusters):")
+    for m_name, st in t5["methods"].items():
+        print(
+            f"    * {m_name:37s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
+            f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
         )
 
 

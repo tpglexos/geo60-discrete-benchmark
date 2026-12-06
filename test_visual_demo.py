@@ -53,7 +53,7 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
             for marker in markers:
                 self.assertIn(marker, content, f"Falta métrica '{marker}' en {fname}")
 
-    def test_b_demo_html_v2_self_contained_duel_and_interlocking_spectre(self) -> None:
+    def test_b_demo_html_v6_topology_angles_morphology_and_zenodo_doi(self) -> None:
         html_path = STAGING_DIR / "demo.html"
         index_path = STAGING_DIR / "index.html"
         self.assertTrue(html_path.is_file(), "Falta demo.html")
@@ -64,31 +64,59 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
 
         for marker in (
             "Tomás Perez Gorojovsky",
-            "opencvCanvas",
-            "numpyCanvas",
+            "https://doi.org/10.5281/zenodo.24899324",
+            # (a) Duelo interactivo de topología interna (0/1/2/3 huecos + star_5_solid)
+            "fourierCanvas",
+            "pcaCanvas",
             "geo60Canvas",
-            "radialCanvas",
+            "morphChartCanvas",
+            'value="disk"',
+            'value="annulus_1hole"',
+            'value="plate_2holes"',
+            'value="plate_3holes"',
+            'value="star_5_solid"',
+            "0.0000",
+            "0.5000",
+            "0.7944",
+            "0.9742",
+            "1.0000",
+            "0.8963",
+            # (b) Control angular fuera de red (17°, 23°, 30° C12, 72° C5)
+            "setAnglePreset(17)",
+            "setAnglePreset(23)",
+            "setAnglePreset(30)",
+            "setAnglePreset(72)",
+            "0.6667",
+            "0.2472",
+            # (c) Simulador interactivo de falla morfológica (k=0..75 px)
+            "morphSlider",
+            "setMorphPreset(25)",
+            "setMorphPreset(45)",
+            "setMorphPreset(75)",
+            "k=45 (0.60)",
+            "k=75 (0.40)",
+            # (d) Tarjetas honestas de ancho de banda DRAM (avx2_bandwidth_bench.c)
+            "48.83 MiB",
+            "195.31 MiB",
+            "38.4 ns",
+            "50.9 ns",
+            "1.90 ms",
+            "6.80 ms",
+            # Pestaña 2 (C12 deriva cero + Spectre encastrado)
             "driftChartCanvas",
             "spectreCanvas",
             "buildExactSpectreHierarchy",
             "6.231e-8",
-            "23.3%",
-            "32.8%",
-            "29.7%",
-            "1024 B",
-            "38.4–50.9 ns",
-            "88.1%",
-            "94.4%",
-            "36 arquetipos",
         ):
-            self.assertIn(marker, html, f"Falta marcador V5 '{marker}' en demo.html")
+            self.assertIn(marker, html, f"Falta marcador V6 '{marker}' en demo.html")
 
-        # Cero dependencias externas, cero CDN, cero <script src=...>
+        # Cero scripts/hojas de estilo externas, cero CDN (solo enlace explícito al DOI Zenodo)
         self.assertIsNone(re.search(r"<script[^>]+src\s*=", html, flags=re.IGNORECASE))
         self.assertIsNone(re.search(r"<link[^>]+href\s*=", html, flags=re.IGNORECASE))
         self.assertNotIn("http://", html.lower())
-        self.assertNotIn("https://", html.lower())
         self.assertNotIn("//cdn", html.lower())
+        https_urls = re.findall(r"https://[^\s\"'<>]+", html, flags=re.IGNORECASE)
+        self.assertEqual(https_urls, ["https://doi.org/10.5281/zenodo.24899324"])
 
     def test_c_zero_private_module_or_path_leaks_across_staging_dir(self) -> None:
         scanned = 0
