@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+test_public_showcase.py
+=======================
+Auditoría automática anti-fuga de propiedad intelectual, portabilidad sin
+dependencias privadas y verificación numérica del paquete público Geo60.
+"""
+
+from __future__ import annotations
+
+import ast
+import base64
+import math
+import sys
+import unittest
+from pathlib import Path
+from typing import Any, List, Tuple
+
+import numpy as np
+
+import run_reproducible_bench as bench
+
+PUBLIC_ROOT = Path(__file__).resolve().parent
+
+# Patrones privados prohibidos codificados en Base64 para evitar auto-coincidencias literales
+_FORBIDDEN_TOKENS_B64: Tuple[str, ...] = (
+    "bGV4aWNvbl9jb3Jl",
+    "bWNwX3NhbmRib3g=",
+    "b3JxX3N5c3RlbQ==",
+    "YnJhaWxsZV9zdHVkaW9fYnJpZGdl",
+    "cHR5X2JsaXR6ZXI=",
+    "bGF5ZXJfel9kZWNvbXBvc2Vy",
+    "cHJlcHJlc3NfdmVjdG9yX2luZ2VzdA==",
+    "c3FsaXRlX3N0b3Jl",
+    "L2hvbWUvdG9t",
+    "b3JxX0dQVQ==",
+)
+
+_ALLOWED_THIRD_PARTY = {"numpy", "cv2"}
+_ALLOWED_LOCAL = {"run_reproducible_bench", "test_public_showcase"}
+
+
+def _decode_forbidden_tokens() -> List[str]:
+    return [base64.b64decode(tok).decode("utf-8") for tok in _FORBIDDEN_TOKENS_B64]
+
+
+def _iter_public_files() -> List[Path]:
+    files: List[Path] = []
+    for p in sorted(PUBLIC_ROOT.rglob("*")):
+        if not p.is_file():
+            continue
+        if "__pycache__" in p.parts or p.suffix == ".pyc":
+            continue
+        files.append(p)
+    return files
+
+
+def _check_finite(obj: Any, path: str = "root") -> None:
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            raise AssertionError(f"Valor no finito {obj!r} en {path}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _check_finite(v, f"{path}.{k}")
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            _check_finite(v, f"{path}[{i}]")
+
+
+class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
+    """Verifica 0 fugas de IP (AST + texto), estructura minimalista y ejecución aislada."""
+
+    def test_required_minimal_structure_and_authorship(self) -> None:
+        required = {
+            "README.md",
+            "NOTICE.md",
+            "requirements.txt",
+            "run_reproducible_bench.py",
+            "VERIFIED_GEO60_AUDIT.md",
+            "test_public_showcase.py",
+        }
+        present = {p.name for p in _iter_public_files()}
+        self.assertTrue(required.issubset(present), f"Faltan archivos: {required - present}")
+
+        readme = (PUBLIC_ROOT / "README.md").read_text(encoding="utf-8")
+        notice = (PUBLIC_ROOT / "NOTICE.md").read_text(encoding="utf-8")
+        audit = (PUBLIC_ROOT / "VERIFIED_GEO60_AUDIT.md").read_text(encoding="utf-8")
+
+        self.assertIn("Tomás Perez Gorojovsky", readme)
+        self.assertIn("Tomás Perez Gorojovsky", notice)
+        self.assertIn("be942efb79617ce972eb4f0f7d9ebbc45577f2ca59a1f002cadf2ef745aec454", audit)
+
+    def test_ast_imports_strictly_self_contained(self) -> None:
+        stdlib_names = set(getattr(sys, "stdlib_module_names", set())) | set(sys.builtin_module_names)
+        forbidden = [t.lower() for t in _decode_forbidden_tokens()]
+
+        for py_file in _iter_public_files():
+            if py_file.suffix != ".py":
+                continue
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                imported: List[str] = []
+                if isinstance(node, ast.Import):
+                    imported = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    if node.module:
+                        imported = [node.module]
+                for mod in imported:
+                    root_mod = mod.split(".", 1)[0]
+                    for bad in forbidden:
+                        self.assertNotIn(
+                            bad,
+                            mod.lower(),
+                            f"Import privado prohibido '{mod}' en {py_file.name}",
+                        )
+                    self.assertIn(
+                        root_mod,
+                        stdlib_names | _ALLOWED_THIRD_PARTY | _ALLOWED_LOCAL,
+                        f"Dependencia externa no permitida '{mod}' en {py_file.name}",
+                    )
+
+    def test_full_text_anti_leak_zero_matches(self) -> None:
+        forbidden = _decode_forbidden_tokens()
+        hits: List[Tuple[str, str]] = []
+        for fpath in _iter_public_files():
+            text = fpath.read_text(encoding="utf-8", errors="ignore")
+            low = text.lower()
+            for tok in forbidden:
+                if tok.lower() in low:
+                    hits.append((fpath.name, tok))
+        self.assertEqual(hits, [], f"Fugas de IP o rutas locales detectadas: {hits}")
+
+    def test_z12_exact_closure_and_lut256_equivalence(self) -> None:
+        # Cierre exacto de Tile(1,1) en Z[zeta_12]
+        acc = bench.Z12Point(0, 0, 0, 0)
+        for d in bench.TILE_1_1_DIRS:
+            acc = acc + bench.Z12_UNITS[d]
+        self.assertEqual(acc, bench.Z12Point(0, 0, 0, 0))
+
+        # Equivalencia exhaustiva bit a bit LUT[256] vs branchless vs % m en Z_60 y Z_240
+        self.assertEqual(bench.LUT_MOD_60.nbytes, 256)
+        self.assertEqual(bench.LUT_MOD_240.nbytes, 256)
+        self.assertEqual(bench.LUT_Z240_SCORE_U8.nbytes, 256)
+        for m in (60, 240):
+            ga, gb = np.meshgrid(np.arange(m, dtype=np.uint8), np.arange(m, dtype=np.uint8), indexing="ij")
+            af, bf = ga.ravel(), gb.ravel()
+            r_div = bench.mod_add_div(af, bf, m)
+            self.assertTrue(np.array_equal(r_div, bench.mod_add_branchless(af, bf, m)))
+            self.assertTrue(np.array_equal(r_div, bench.mod_add_lut256(af, bf, m, use_cv2=True)))
+            self.assertTrue(np.array_equal(r_div, bench.mod_add_lut256(af, bf, m, use_cv2=False)))
+
+        # Equivalencia exacta de búsqueda en Z_240
+        rng = np.random.default_rng(42)
+        cat = rng.integers(0, 240, size=(256, 1024), dtype=np.uint8)
+        q = rng.integers(0, 240, size=(1024,), dtype=np.uint8)
+        ci, qi = cat.astype(np.int32), q.astype(np.int32)
+        ref = np.sum(60 - np.minimum((ci - qi) % 240, (qi - ci) % 240), axis=1, dtype=np.int32)
+        self.assertTrue(np.array_equal(ref, bench.search_z240_lut256(cat, q, chunk=64)))
+        self.assertTrue(np.array_equal(ref, bench.search_z240_branchless_u8(cat, q, chunk=64)))
+
+    def test_reproducible_benchmark_end_to_end_isolated(self) -> None:
+        res = bench.run_all(
+            seed=42,
+            n_drift_steps=12_000,
+            generations=(3, 4, 5),
+            n_mod_ops=100_000,
+            catalog_n=2_000,
+        )
+        _check_finite(res)
+
+        t1 = res["test_1_zero_drift_and_topology"]
+        self.assertEqual(t1["rotation_chain"]["Z12_exact"]["residual_l2"], 0.0)
+        self.assertEqual(t1["closed_walk"]["Z12_exact"]["residual_l2"], 0.0)
+        self.assertGreater(t1["rotation_chain"]["float32"]["residual_l2"], 0.0)
+        self.assertGreater(t1["rotation_chain"]["float64"]["residual_l2"], 0.0)
+        self.assertEqual([r["tile_count"] for r in t1["spectre_scaling"]], [559, 4401, 34649])
+
+        t2 = res["test_2_l1_cache_and_search"]
+        self.assertEqual(t2["lut_bytes"], 256)
+        self.assertEqual(t2["search_50k"]["z240_lut256_l1d"]["ram_savings_vs_f32"], 4.0)
+
+        t3 = res["test_3_public_baselines"]
+        for rkey in ("scale_extreme", "rot_arbitrary", "hard_negatives"):
+            self.assertIn(rkey, t3["regimes"])
+            for st in t3["regimes"][rkey]["baselines"].values():
+                self.assertGreaterEqual(st["roc_auc"], 0.0)
+                self.assertLessEqual(st["roc_auc"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

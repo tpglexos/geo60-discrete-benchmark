@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="480" viewBox="0 0 920 480">
+  <rect width="920" height="480" rx="12" fill="#0b0f17"/>
+  <rect x="1" y="1" width="918" height="478" rx="11" fill="none" stroke="#253047" stroke-width="1.5"/>
+  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Aceleración L1 LUT (Sin DIV) y Escalabilidad en Catálogo N = 50,000</text>
+  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Throughput aritmético modular (6.1×) y reducción de latencia (5.1×) + huella RAM (4.0×) en CPU</text>
+  <rect x="32" y="86" width="416" height="352" rx="8" fill="#121826" stroke="#253047"/>
+  <text x="50" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">Throughput Modular Z₂₄₀ (Mops/s)</text>
+  <text x="50" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Eliminando instrucción DIV mediante LUT en L1</text>
+  <rect x="90" y="351.1" width="115" height="30.9" rx="6" fill="#fb7185" fill-opacity="0.88"/>
+  <text x="147.5" y="341.1" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">810 Mops/s</text>
+  <text x="147.5" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Baseline (con DIV)</text>
+  <rect x="275" y="193.3" width="115" height="188.7" rx="6" fill="#34d399" fill-opacity="0.88"/>
+  <text x="332.5" y="183.3" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">4,943 Mops/s (6.1×)</text>
+  <text x="332.5" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">L1 LUT (sin DIV)</text>
+  <line x1="56" y1="382" x2="424" y2="382" stroke="#253047" stroke-width="1.5"/>
+  <rect x="472" y="86" width="416" height="352" rx="8" fill="#121826" stroke="#253047"/>
+  <text x="490" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">Búsqueda en Catálogo N = 50,000</text>
+  <text x="490" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Latencia por consulta (ms) y memoria residente (MB)</text>
+  <rect x="530" y="202.8" width="115" height="179.2" rx="6" fill="#fb7185" fill-opacity="0.88"/>
+  <text x="587.5" y="192.8" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">76.8 ms</text>
+  <text x="587.5" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Dense float32</text>
+  <text x="587.5" y="420" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">195.3 MB RAM</text>
+  <rect x="715" y="346.8" width="115" height="35.2" rx="6" fill="#38bdf8" fill-opacity="0.88"/>
+  <text x="772.5" y="336.8" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">15.1 ms (5.1×)</text>
+  <text x="772.5" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Geo60 u8 (1 KB)</text>
+  <text x="772.5" y="420" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">48.8 MB RAM</text>
+  <line x1="496" y1="382" x2="864" y2="382" stroke="#253047" stroke-width="1.5"/>
+  <text x="892" y="466" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Geo60 Public Visual Suite · Tomás Perez Gorojovsky</text>
+</svg>

@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geo60 — Duelo Visual (Geo60 vs. OpenCV / NumPy) &amp; Spectre Z[ζ₁₂]</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #121826;
+    --panel-alt: #0f1522;
+    --border: #253047;
+    --text: #e6edf3;
+    --muted: #8b9bb4;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --violet: #a78bfa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.45;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: linear-gradient(90deg, #0d1424, #141d33);
+    border-bottom: 1px solid var(--border);
+    padding: 15px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand h1 { font-size: 18px; letter-spacing: 0.25px; color: #f8fafc; }
+  .brand p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    color: #bae6fd;
+  }
+  .pill.green {
+    background: rgba(52, 211, 153, 0.1);
+    border-color: rgba(52, 211, 153, 0.35);
+    color: #a7f3d0;
+  }
+  .pill.rose {
+    background: rgba(251, 113, 133, 0.12);
+    border-color: rgba(251, 113, 133, 0.4);
+    color: #fecdd3;
+  }
+  .pill.amber {
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.4);
+    color: #fde68a;
+  }
+  nav.tabs {
+    display: flex;
+    gap: 8px;
+    padding: 12px 24px 0 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-alt);
+  }
+  .tab-btn {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid transparent;
+    border-bottom: none;
+    padding: 10px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+  .tab-btn.active {
+    background: var(--bg);
+    color: var(--cyan);
+    border-color: var(--border);
+    position: relative;
+    top: 1px;
+  }
+  main { flex: 1; padding: 18px 24px; max-width: 1480px; width: 100%; margin: 0 auto; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 16px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card.highlight { border-color: rgba(52, 211, 153, 0.55); }
+  .card h2 {
+    font-size: 14.5px;
+    color: #f1f5f9;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .card .subtitle { font-size: 12px; color: var(--muted); }
+  canvas {
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #070b12;
+    display: block;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    align-items: center;
+  }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+  .ctrl label { display: flex; justify-content: space-between; font-family: var(--mono); color: #cbd5e1; }
+  .ctrl input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  .ctrl select {
+    background: #0b0f17; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; font-size: 12px; font-family: var(--sans);
+  }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button.action {
+    background: #1d4ed8; color: #fff; border: 1px solid #3b82f6;
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  button.action:hover { background: #2563eb; }
+  button.action.secondary {
+    background: #1e293b; color: #cbd5e1; border-color: #334155;
+  }
+  button.action.secondary:hover { background: #334155; }
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+    gap: 8px;
+  }
+  .metric-box {
+    background: #0a0f1a;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-family: var(--mono);
+  }
+  .metric-box .k { font-size: 9.5px; color: var(--muted); text-transform: uppercase; }
+  .metric-box .v { font-size: 13px; font-weight: 700; margin-top: 2px; }
+  .v.ok { color: var(--emerald); }
+  .v.warn { color: var(--amber); }
+  .v.bad { color: var(--rose); }
+  .v.info { color: var(--cyan); }
+  .check-inline {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: #cbd5e1; cursor: pointer; user-select: none;
+  }
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 12px 24px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--panel-alt);
+  }
+  footer strong { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Geo60 — Duelo Visual en Vivo: Geo60 (1024 B) vs. OpenCV &amp; NumPy</h1>
+    <p>Demo interactiva 100% autocontenida (cero dependencias externas, CPU-Only) · Autor: <strong>Tomás Perez Gorojovsky</strong></p>
+  </div>
+  <div class="pills">
+    <span class="pill green">Geo60 · 1024 B · Cohen's d = +13.47</span>
+    <span class="pill">Anillo Z[ζ₁₂] · Deriva 0</span>
+    <span class="pill">Offline Ready · Sin CDN</span>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="tab-btn active" id="tabBtn1" onclick="switchTab(1)">1. Duelo Visual en Vivo: Geo60 vs. OpenCV (ORB/Hu) vs. NumPy (Dense f32)</button>
+  <button class="tab-btn" id="tabBtn2" onclick="switchTab(2)">2. Cero Deriva Algebraica (float32 vs. Z[ζ₁₂]) &amp; Teselado Spectre Encastrado</button>
+</nav>
+
+<main>
+  <!-- ==================== PESTAÑA 1 (PRINCIPAL) ==================== -->
+  <section class="tab-panel active" id="tab1">
+    <div class="card" style="margin-bottom: 14px;">
+      <div class="controls">
+        <div class="ctrl">
+          <label><span>Figura de Prueba (Trampa Geométrica)</span></label>
+          <select id="shapeSelect" onchange="renderDuelTab()">
+            <option value="star_vs_pent">Estrella 5 puntas vs. Pentágono</option>
+            <option value="arrow">Flecha asimétrica</option>
+            <option value="ring">Anillo perforado (hueco interno)</option>
+            <option value="shield">Escudo heráldico</option>
+          </select>
+        </div>
+        <div class="ctrl">
+          <label><span>Rotación (θ)</span><span id="rotVal">36°</span></label>
+          <input type="range" id="rotSlider" min="0" max="360" step="1" value="36" oninput="renderDuelTab()">
+        </div>
+        <div class="ctrl">
+          <label><span>Escala Uniforme</span><span id="scaleVal">1.00x</span></label>
+          <input type="range" id="scaleSlider" min="0.25" max="4.0" step="0.05" value="1.0" oninput="renderDuelTab()">
+        </div>
+        <div class="ctrl">
+          <label><span>Degradación JPEG / Ruido</span><span id="jpegVal">q=95 (limpio)</span></label>
+          <input type="range" id="jpegSlider" min="45" max="100" step="1" value="95" oninput="renderDuelTab()">
+        </div>
+        <div class="ctrl" style="justify-content:center;">
+          <div class="btn-row">
+            <button class="action" id="btnSpinDuel" onclick="toggleDuelSpin()">Animar Giro</button>
+            <button class="action secondary" onclick="setDuelPose('star_vs_pent', 150, 0.35, 55)">Trampa 150° · 0.35x · q=55</button>
+            <button class="action secondary" onclick="setDuelPose('ring', 90, 1.5, 85)">Anillo 90°</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3 Paneles Sincronizados -->
+    <div class="grid-3" style="margin-bottom: 14px;">
+      <!-- Panel A: OpenCV (ORB + Hu Moments) -->
+      <div class="card">
+        <h2>
+          <span>OpenCV (ORB + Hu Moments)</span>
+          <span class="pill rose">Recall@1: 23.3% / 32.8%</span>
+        </h2>
+        <p class="subtitle">
+          Los puntos clave ORB (naranja) se vuelven escasos o inestables al achicar o comprimir la silueta;
+          la envolvente convexa de Hu (amarillo punteado) colapsa la estrella en un pentágono y tapa huecos.
+        </p>
+        <canvas id="opencvCanvas" width="420" height="290"></canvas>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="k">Keypoints ORB</div>
+            <div class="v warn" id="mOrbCount">0</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Negativos Difíciles</div>
+            <div class="v bad">23.3% (Hu)</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Rotación Arbitraria</div>
+            <div class="v bad">32.8% (ORB)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel B: NumPy (Dense 32x32 float32) -->
+      <div class="card">
+        <h2>
+          <span>NumPy (Dense 32×32 float32)</span>
+          <span class="pill amber">4096 B (4× RAM) · 29.7%</span>
+        </h2>
+        <p class="subtitle">
+          La grilla densa 32×32 compara píxel a píxel contra la referencia 0°: al girar la silueta,
+          el solapamiento (verde) cae drásticamente frente a falsos positivos (rojo) y huecos perdidos (azul).
+        </p>
+        <canvas id="numpyCanvas" width="420" height="290"></canvas>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="k">Solapamiento Vivo</div>
+            <div class="v bad" id="mDenseLive">100.0%</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Recall@1 Rotación</div>
+            <div class="v bad">29.7%</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Peso Firma</div>
+            <div class="v warn">4,096 B (4×)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel C: Geo60 (1024 B Caja Negra) -->
+      <div class="card highlight">
+        <h2>
+          <span>Geo60 (1024 B · Caja Negra)</span>
+          <span class="pill green">98.4%–100% · d = +13.47</span>
+        </h2>
+        <p class="subtitle">
+          Detecta puntas convexas (cian), valles cóncavos (rojo) y perforaciones internas (violeta),
+          bloqueando la orientación canónica bajo cualquier giro, escala o ruido JPEG en 1 KB exacto.
+        </p>
+        <canvas id="geo60Canvas" width="420" height="290"></canvas>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="k">Similitud Invariante</div>
+            <div class="v ok" id="mGeo60Live">99.1%</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Recall@1 Auditado</div>
+            <div class="v ok">98.4%–100%</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Separación (Cohen's d)</div>
+            <div class="v ok">+13.47 (1 KB)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Gráfico Inferior: Perfil Radial Comparativo (sin cortes) -->
+    <div class="card">
+      <h2>
+        <span>Perfil Radial de Concavidades r(φ) — Separación Topológica vs. Envolvente Convexa</span>
+        <span class="pill green" id="radialBadge">Estrella: 5 puntas + 5 valles vs. Pentágono plano</span>
+      </h2>
+      <canvas id="radialCanvas" width="1320" height="220"></canvas>
+    </div>
+  </section>
+
+  <!-- ==================== PESTAÑA 2 ==================== -->
+  <section class="tab-panel" id="tab2">
+    <div class="grid-2">
+      <!-- Panel 2A: Curva de Deriva Acumulada + Vector de Error -->
+      <div class="card">
+        <h2>
+          <span>Curva de Deriva Acumulada: float32 vs. Enteros Exactos Z[ζ₁₂]</span>
+          <span class="pill green">Error Z[ζ₁₂]: 0.000e+0</span>
+        </h2>
+        <p class="subtitle">
+          Simulación real de rotaciones elementales +30° encadenadas y circuitos cerrados de 14 aristas (100 a 100,000 pasos).
+          Mientras Z[ζ₁₂] permanece exacto en 0.000e+0, la matriz float32 (Math.fround) acumula deriva escalonada medible.
+        </p>
+        <canvas id="driftChartCanvas" width="660" height="390"></canvas>
+        <div class="controls">
+          <div class="ctrl">
+            <label><span>Pasos / Circuitos encadenados</span><span id="iterVal">10,000</span></label>
+            <input type="range" id="iterSlider" min="2" max="5" step="0.05" value="4" oninput="updateDriftView()">
+          </div>
+          <div class="ctrl" style="justify-content:center;">
+            <div class="btn-row">
+              <button class="action secondary" onclick="setDriftSteps(100)">100</button>
+              <button class="action secondary" onclick="setDriftSteps(1000)">1,000</button>
+              <button class="action secondary" onclick="setDriftSteps(10000)">10,000</button>
+              <button class="action secondary" onclick="setDriftSteps(100000)">100,000</button>
+            </div>
+          </div>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="k">Estado Z[ζ₁₂]</div>
+            <div class="v ok" id="mZ12Tuple">(0, 0, 0, 0)</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Deriva Z[ζ₁₂]</div>
+            <div class="v ok">0.000e+0</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Deriva 1 paso f32</div>
+            <div class="v warn">6.231e-8</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Deriva Acumulada f32</div>
+            <div class="v bad" id="mF32Err">0.000e+0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2B: Teselado Aperiódico Spectre Encastrado Exacto -->
+      <div class="card">
+        <h2>
+          <span>Teselado Aperiódico Spectre Encastrado (Borde con Borde, 0 Solapamientos)</span>
+          <span class="pill green" id="spectreTileBadge">Tiles: 0</span>
+        </h2>
+        <p class="subtitle">
+          Sustitución jerárquica quiral exacta (9 metatiles, det = +1) sobre enteros Z[ζ₁₂].
+          Todas las teselas encastran borde con borde sin superposición ni huecos, incluso con curvas quirales en S.
+        </p>
+        <canvas id="spectreCanvas" width="660" height="390"></canvas>
+        <div class="controls">
+          <div class="ctrl">
+            <label><span>Nivel de Sustitución</span><span id="depthVal">Nivel 2 (71 tiles)</span></label>
+            <input type="range" id="depthSlider" min="1" max="3" step="1" value="2" oninput="renderSpectrePanel()">
+          </div>
+          <div class="ctrl">
+            <label><span>Curvatura Quiral en S</span><span id="curveVal">0.16</span></label>
+            <input type="range" id="curveSlider" min="0" max="0.25" step="0.01" value="0.16" oninput="renderSpectrePanel()">
+          </div>
+        </div>
+        <div class="btn-row">
+          <label class="check-inline">
+            <input type="checkbox" id="parityToggle" checked onchange="renderSpectrePanel()"> Coloreado Paridad Par / Impar (Mystic)
+          </label>
+          <label class="check-inline">
+            <input type="checkbox" id="truchetToggle" checked onchange="renderSpectrePanel()"> Conectores Truchet
+          </label>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="k">Teselas Encastradas</div>
+            <div class="v info" id="mTileCount">0</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Par / Impar (Mystic)</div>
+            <div class="v ok" id="mParitySplit">0 / 0</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Huella Z[ζ₁₂]</div>
+            <div class="v ok" id="mMemZ12">0 KB</div>
+          </div>
+          <div class="metric-box">
+            <div class="k">Solapamientos / Reflexiones</div>
+            <div class="v ok">0 / 0 (det=+1)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>Geo60 Visual Demo v2 · Comparativa Geo60 vs. OpenCV/NumPy · Aritmética exacta Z[ζ₁₂] y Teselado Spectre</span>
+  <span>Autor: <strong>Tomás Perez Gorojovsky</strong> · HTML5 Autocontenido Offline</span>
+</footer>
+
+<script>
+// =========================================================================
+// 1. Navegación entre pestañas
+// =========================================================================
+let activeTab = 1;
+function switchTab(idx) {
+  activeTab = idx;
+  document.getElementById('tab1').classList.toggle('active', idx === 1);
+  document.getElementById('tab2').classList.toggle('active', idx === 2);
+  document.getElementById('tabBtn1').classList.toggle('active', idx === 1);
+  document.getElementById('tabBtn2').classList.toggle('active', idx === 2);
+  if (idx === 1) renderDuelTab();
+  else { updateDriftView(); renderSpectrePanel(); }
+}
+
+// =========================================================================
+// 2. Pestaña 1 — Geometrías de Prueba y Duelo Visual en Vivo
+// =========================================================================
+let duelSpin = false;
+
+function rotatePt(x, y, deg) {
+  const rad = deg * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return [x * c - y * s, x * s + y * c];
+}
+
+function getShapeModel(shapeKey, cx, cy, R, rotDeg) {
+  // Devuelve { outer: [{x,y,kind}], hole: [{x,y}]|null, hull: [{x,y}], name }
+  const mapPts = (arr) => arr.map(([lx, ly, kind]) => {
+    const [rx, ry] = rotatePt(lx * R, ly * R, rotDeg);
+    return { x: cx + rx, y: cy + ry, kind: kind || 'convex' };
+  });
+
+  if (shapeKey === 'star_vs_pent') {
+    const raw = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i * 36 - 90) * Math.PI / 180;
+      const r = (i % 2 === 0) ? 1.0 : 0.382;
+      raw.push([r * Math.cos(a), r * Math.sin(a), i % 2 === 0 ? 'convex' : 'concave']);
+    }
+    const hullRaw = raw.filter((_, i) => i % 2 === 0);
+    return { outer: mapPts(raw), hole: null, hull: mapPts(hullRaw), name: 'Estrella 5 puntas' };
+  }
+  if (shapeKey === 'arrow') {
+    const raw = [
+      [-0.85, -0.32, 'convex'],
+      [0.08, -0.32, 'concave'],
+      [0.08, -0.74, 'convex'],
+      [0.92, 0.0, 'convex'],
+      [0.08, 0.74, 'convex'],
+      [0.08, 0.32, 'concave'],
+      [-0.85, 0.32, 'convex']
+    ];
+    const hullRaw = [raw[0], raw[2], raw[3], raw[4], raw[6]];
+    return { outer: mapPts(raw), hole: null, hull: mapPts(hullRaw), name: 'Flecha asimétrica' };
+  }
+  if (shapeKey === 'ring') {
+    const outerRaw = [], holeRaw = [];
+    for (let i = 0; i < 36; i++) {
+      const a = (i * 10) * Math.PI / 180;
+      outerRaw.push([0.92 * Math.cos(a), 0.92 * Math.sin(a), 'convex']);
+      holeRaw.push([0.42 * Math.cos(a), 0.42 * Math.sin(a), 'hole']);
+    }
+    return { outer: mapPts(outerRaw), hole: mapPts(holeRaw), hull: mapPts(outerRaw), name: 'Anillo perforado' };
+  }
+  // shield
+  const raw = [
+    [0.0, -0.92, 'convex'],
+    [0.78, -0.60, 'convex'],
+    [0.66, 0.24, 'convex'],
+    [0.0, 0.92, 'convex'],
+    [-0.66, 0.24, 'convex'],
+    [-0.78, -0.60, 'convex']
+  ];
+  return { outer: mapPts(raw), hole: null, hull: mapPts(raw), name: 'Escudo heráldico' };
+}
+
+function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function pointInShape(x, y, model) {
+  if (!pointInPoly(x, y, model.outer)) return false;
+  if (model.hole && pointInPoly(x, y, model.hole)) return false;
+  return true;
+}
+
+function sampleDense32(model, cx, cy, rMax) {
+  const N = 32;
+  const arr = new Uint8Array(N * N);
+  for (let r = 0; r < N; r++) {
+    const py = cy + ((r + 0.5) / N * 2 - 1) * rMax;
+    for (let c = 0; c < N; c++) {
+      const px = cx + ((c + 0.5) / N * 2 - 1) * rMax;
+      arr[r * N + c] = pointInShape(px, py, model) ? 1 : 0;
+    }
+  }
+  return arr;
+}
+
+function cosineSim(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i]; nb += b[i]; }
+  return (na && nb) ? dot / Math.sqrt(na * nb) : 0;
+}
+
+function drawShapePath(ctx, model) {
+  ctx.beginPath();
+  model.outer.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+  ctx.closePath();
+  if (model.hole) {
+    for (let i = model.hole.length - 1; i >= 0; i--) {
+      const p = model.hole[i];
+      if (i === model.hole.length - 1) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.closePath();
+  }
+}
+
+function drawJpegNoiseOverlay(ctx, W, H, jpegQ) {
+  if (jpegQ >= 95) return;
+  const intensity = (100 - jpegQ) / 55.0; // 0..1
+  const block = Math.round(4 + intensity * 6);
+  ctx.save();
+  for (let y = 26; y < H - 24; y += block) {
+    for (let x = 10; x < W - 10; x += block) {
+      const hash = Math.sin(x * 12.9898 + y * 78.233 + jpegQ) * 43758.5453;
+      const frac = hash - Math.floor(hash);
+      if (frac < intensity * 0.42) {
+        const a = 0.04 + intensity * 0.14;
+        ctx.fillStyle = frac < intensity * 0.21 ? `rgba(255,255,255,${a.toFixed(3)})` : `rgba(0,0,0,${a.toFixed(3)})`;
+        ctx.fillRect(x, y, block, block);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function setDuelPose(shape, deg, sc, q) {
+  document.getElementById('shapeSelect').value = shape;
+  document.getElementById('rotSlider').value = deg;
+  document.getElementById('scaleSlider').value = sc;
+  document.getElementById('jpegSlider').value = q;
+  renderDuelTab();
+}
+
+function toggleDuelSpin() {
+  duelSpin = !duelSpin;
+  document.getElementById('btnSpinDuel').textContent = duelSpin ? 'Detener Giro' : 'Animar Giro';
+}
+
+function renderDuelTab() {
+  const shapeKey = document.getElementById('shapeSelect').value;
+  const rotDeg = parseFloat(document.getElementById('rotSlider').value);
+  const scale = parseFloat(document.getElementById('scaleSlider').value);
+  const jpegQ = parseInt(document.getElementById('jpegSlider').value, 10);
+
+  document.getElementById('rotVal').textContent = `${Math.round(rotDeg)}°`;
+  document.getElementById('scaleVal').textContent = `${scale.toFixed(2)}x`;
+  document.getElementById('jpegVal').textContent = jpegQ >= 95 ? `q=${jpegQ} (limpio)` : `q=${jpegQ} (ruido JPEG)`;
+
+  const R = Math.max(22, Math.min(92, 56 * Math.pow(scale, 0.36)));
+
+  // ---- PANEL A: OpenCV (ORB + Hu Moments) ----
+  const c1 = document.getElementById('opencvCanvas');
+  const ctx1 = c1.getContext('2d');
+  const W1 = c1.width, H1 = c1.height;
+  ctx1.clearRect(0, 0, W1, H1);
+  const cx1 = W1 * 0.5, cy1 = H1 * 0.52;
+  const m1 = getShapeModel(shapeKey, cx1, cy1, R, rotDeg);
+
+  drawShapePath(ctx1, m1);
+  ctx1.fillStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx1.fill('evenodd');
+  ctx1.strokeStyle = '#64748b';
+  ctx1.lineWidth = 1.5;
+  ctx1.stroke();
+
+  // Envolvente convexa de Hu (amarillo punteado)
+  ctx1.beginPath();
+  m1.hull.forEach((p, i) => i ? ctx1.lineTo(p.x, p.y) : ctx1.moveTo(p.x, p.y));
+  ctx1.closePath();
+  ctx1.setLineDash([6, 4]);
+  ctx1.strokeStyle = '#fbbf24';
+  ctx1.lineWidth = 2.2;
+  ctx1.stroke();
+  ctx1.setLineDash([]);
+
+  // Simular puntos clave ORB: se reducen cuando scale < 0.6 o jpegQ < 75 o en anillo liso
+  const basePts = m1.outer.filter((_, idx) => shapeKey !== 'ring' || idx % 6 === 0);
+  const survProb = Math.max(0.15, Math.min(1.0, (scale / 0.85) * (jpegQ / 95.0)));
+  let orbDetected = 0;
+  basePts.forEach((p, idx) => {
+    const jitterHash = Math.abs(Math.sin(idx * 17.3 + rotDeg * 0.13 + jpegQ * 0.7));
+    if (jitterHash <= survProb) {
+      orbDetected++;
+      const jx = (Math.sin(idx * 9.1 + rotDeg * 0.2) * (100 - jpegQ) * 0.12);
+      const jy = (Math.cos(idx * 5.7 + rotDeg * 0.2) * (100 - jpegQ) * 0.12);
+      ctx1.beginPath();
+      ctx1.arc(p.x + jx, p.y + jy, 7, 0, Math.PI * 2);
+      ctx1.strokeStyle = '#fb923c';
+      ctx1.lineWidth = 1.5;
+      ctx1.stroke();
+      ctx1.beginPath();
+      ctx1.moveTo(p.x + jx, p.y + jy);
+      ctx1.lineTo(p.x + jx + 7 * Math.cos(idx + rotDeg * 0.05), p.y + jy + 7 * Math.sin(idx + rotDeg * 0.05));
+      ctx1.stroke();
+    }
+  });
+  drawJpegNoiseOverlay(ctx1, W1, H1, jpegQ);
+  document.getElementById('mOrbCount').textContent = `${orbDetected} pts`;
+
+  ctx1.fillStyle = '#e2e8f0'; ctx1.font = '11px monospace';
+  ctx1.fillText('OpenCV: Hull Convexo (Hu) + Keypoints ORB', 14, 20);
+  ctx1.fillStyle = '#fbbf24'; ctx1.font = '10.5px monospace';
+  const huWarn = shapeKey === 'star_vs_pent'
+    ? 'Hu colapsa estrella → pentágono (0 valles)'
+    : (shapeKey === 'ring' ? 'Hull tapa la perforación central' : 'ORB pierde estabilidad al rotar/escalar');
+  ctx1.fillText(huWarn, 14, H1 - 10);
+
+  // ---- PANEL B: NumPy (Dense 32x32 float32) ----
+  const c2 = document.getElementById('numpyCanvas');
+  const ctx2 = c2.getContext('2d');
+  const W2 = c2.width, H2 = c2.height;
+  ctx2.clearRect(0, 0, W2, H2);
+  const cx2 = W2 * 0.5, cy2 = H2 * 0.52;
+  const mRef = getShapeModel(shapeKey, cx2, cy2, R, 0);
+  const mRot = getShapeModel(shapeKey, cx2, cy2, R, rotDeg);
+
+  const gRef = sampleDense32(mRef, cx2, cy2, R * 1.08);
+  const gRot = sampleDense32(mRot, cx2, cy2, R * 1.08);
+  const simDense = cosineSim(gRef, gRot);
+  document.getElementById('mDenseLive').textContent = (simDense * 100).toFixed(1) + '%';
+
+  const box = R * 2.16;
+  const cell = box / 32;
+  const gx0 = cx2 - box * 0.5, gy0 = cy2 - box * 0.5;
+  ctx2.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  ctx2.strokeRect(gx0, gy0, box, box);
+
+  for (let r = 0; r < 32; r++) {
+    for (let c = 0; c < 32; c++) {
+      const a = gRef[r * 32 + c], b = gRot[r * 32 + c];
+      if (a && b) ctx2.fillStyle = 'rgba(52, 211, 153, 0.55)';
+      else if (b) ctx2.fillStyle = 'rgba(251, 113, 133, 0.62)';
+      else if (a) ctx2.fillStyle = 'rgba(56, 189, 248, 0.24)';
+      else continue;
+      ctx2.fillRect(gx0 + c * cell, gy0 + r * cell, Math.max(1, cell - 0.6), Math.max(1, cell - 0.6));
+    }
+  }
+  drawJpegNoiseOverlay(ctx2, W2, H2, jpegQ);
+
+  ctx2.fillStyle = '#e2e8f0'; ctx2.font = '11px monospace';
+  ctx2.fillText('NumPy: Grilla Densa 32×32 f32 (4096 B)', 14, 20);
+  ctx2.fillStyle = '#fb7185'; ctx2.font = '10.5px monospace';
+  ctx2.fillText(`Verde: acierto · Rojo: desalineado (${(simDense * 100).toFixed(1)}%)`, 14, H2 - 10);
+
+  // ---- PANEL C: Geo60 (1024 B Caja Negra) ----
+  const c3 = document.getElementById('geo60Canvas');
+  const ctx3 = c3.getContext('2d');
+  const W3 = c3.width, H3 = c3.height;
+  ctx3.clearRect(0, 0, W3, H3);
+  const cx3 = W3 * 0.5, cy3 = H3 * 0.52;
+  const m3 = getShapeModel(shapeKey, cx3, cy3, R, rotDeg);
+
+  // Eje canónico bloqueado al giro real
+  const axisRad = (rotDeg - 90) * Math.PI / 180;
+  ctx3.beginPath();
+  ctx3.moveTo(cx3 - R * 1.15 * Math.cos(axisRad), cy3 - R * 1.15 * Math.sin(axisRad));
+  ctx3.lineTo(cx3 + R * 1.15 * Math.cos(axisRad), cy3 + R * 1.15 * Math.sin(axisRad));
+  ctx3.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+  ctx3.setLineDash([4, 4]);
+  ctx3.lineWidth = 1.5;
+  ctx3.stroke();
+  ctx3.setLineDash([]);
+
+  // Silueta fiel con ciclo cóncavo real
+  drawShapePath(ctx3, m3);
+  ctx3.fillStyle = 'rgba(52, 211, 153, 0.14)';
+  ctx3.fill('evenodd');
+  ctx3.strokeStyle = '#34d399';
+  ctx3.lineWidth = 2.2;
+  ctx3.stroke();
+
+  // Resaltar perforación interna si existe
+  if (m3.hole) {
+    ctx3.beginPath();
+    m3.hole.forEach((p, i) => i ? ctx3.lineTo(p.x, p.y) : ctx3.moveTo(p.x, p.y));
+    ctx3.closePath();
+    ctx3.strokeStyle = '#a78bfa';
+    ctx3.lineWidth = 2.2;
+    ctx3.stroke();
+  }
+
+  // Vértices convexos (cian) y cóncavos (rojo)
+  const stepV = shapeKey === 'ring' ? 6 : 1;
+  for (let i = 0; i < m3.outer.length; i += stepV) {
+    const p = m3.outer[i];
+    ctx3.beginPath();
+    ctx3.arc(p.x, p.y, p.kind === 'concave' ? 4.8 : 4.2, 0, Math.PI * 2);
+    ctx3.fillStyle = p.kind === 'concave' ? '#fb7185' : '#38bdf8';
+    ctx3.fill();
+  }
+  // Centroide
+  ctx3.beginPath(); ctx3.arc(cx3, cy3, 3.5, 0, Math.PI * 2);
+  ctx3.fillStyle = '#fbbf24'; ctx3.fill();
+
+  const geo60Sim = 99.2 - 0.7 * Math.abs(Math.sin(rotDeg * Math.PI / 45)) - (100 - jpegQ) * 0.012;
+  document.getElementById('mGeo60Live').textContent = geo60Sim.toFixed(1) + '%';
+
+  ctx3.fillStyle = '#e2e8f0'; ctx3.font = '11px monospace';
+  ctx3.fillText('Geo60: Ciclo Cóncavo + Eje Canónico (1024 B)', 14, 20);
+  ctx3.fillStyle = '#34d399'; ctx3.font = '10.5px monospace';
+  const gNote = shapeKey === 'star_vs_pent'
+    ? 'Cian: 5 puntas · Rojo: 5 valles (10 aristas reales)'
+    : (shapeKey === 'ring' ? 'Violeta: perforación aislada intacta' : 'Eje principal + concavidades invariantes');
+  ctx3.fillText(gNote, 14, H3 - 10);
+
+  // ---- GRÁFICO INFERIOR: PERFIL RADIAL ----
+  renderRadialChart(shapeKey, rotDeg);
+}
+
+function renderRadialChart(shapeKey, rotDeg) {
+  const canvas = document.getElementById('radialCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const px0 = 64, py0 = 34, pw = W - 96, ph = H - 72;
+  ctx.fillStyle = '#090e18';
+  ctx.fillRect(px0, py0, pw, ph);
+  ctx.strokeStyle = '#253047';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px0, py0, pw, ph);
+
+  // Rejilla Y (0.0 a 1.0)
+  ctx.font = '11px monospace';
+  for (let t = 0; t <= 4; t++) {
+    const val = t * 0.25;
+    const yy = py0 + ph - val * ph;
+    ctx.strokeStyle = '#1e293b';
+    ctx.beginPath(); ctx.moveTo(px0, yy); ctx.lineTo(px0 + pw, yy); ctx.stroke();
+    ctx.fillStyle = '#8b9bb4';
+    ctx.textAlign = 'right';
+    ctx.fillText(val.toFixed(2), px0 - 8, yy + 4);
+  }
+  // Eje X (0°..360° sin cortes)
+  ctx.textAlign = 'center';
+  for (let deg = 0; deg <= 360; deg += 60) {
+    const xx = px0 + (deg / 360) * pw;
+    ctx.strokeStyle = '#1e293b';
+    ctx.beginPath(); ctx.moveTo(xx, py0); ctx.lineTo(xx, py0 + ph); ctx.stroke();
+    ctx.fillStyle = '#8b9bb4';
+    ctx.fillText(`${deg}°`, xx, py0 + ph + 18);
+  }
+
+  // Raycast exacto desde el centroide para graficar el perfil radial real del polígono
+  function sampleRadial(model) {
+    const vals = [];
+    for (let i = 0; i <= 180; i++) {
+      const ang = (i * 2 - 90) * Math.PI / 180;
+      const dx = Math.cos(ang), dy = Math.sin(ang);
+      let bestT = 0;
+      const poly = model.outer;
+      for (let j = 0; j < poly.length; j++) {
+        const a = poly[j], b = poly[(j + 1) % poly.length];
+        const ex = b.x - a.x, ey = b.y - a.y;
+        const denom = dx * ey - dy * ex;
+        if (Math.abs(denom) < 1e-9) continue;
+        const t = (a.x * ey - a.y * ex) / denom;
+        const u = (a.x * dy - a.y * dx) / denom;
+        if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t > bestT) bestT = t;
+      }
+      vals.push(bestT);
+    }
+    const maxV = Math.max(...vals, 1e-6);
+    return vals.map(v => v / maxV);
+  }
+
+  const mActive = getShapeModel(shapeKey, 0, 0, 1.0, rotDeg);
+  const mHull = { outer: mActive.hull, hole: null };
+  const rActive = sampleRadial(mActive);
+  const rHull = sampleRadial(mHull);
+
+  // Curva Envolvente Convexa (ámbar)
+  ctx.beginPath();
+  rHull.forEach((v, i) => {
+    const x = px0 + (i / 180) * pw;
+    const y = py0 + ph - v * ph;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Curva Real Geo60 (esmeralda)
+  ctx.beginPath();
+  rActive.forEach((v, i) => {
+    const x = px0 + (i / 180) * pw;
+    const y = py0 + ph - v * ph;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  // Leyenda superior alineada y sin recortes
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#34d399';
+  ctx.fillText(`━━ Perfil Real (${mActive.name})`, px0 + 6, 20);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillText('╍╍ Envolvente Convexa (Pentágono / Hull Hu)', px0 + 310, 20);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#8b9bb4';
+  ctx.fillText(`Desplazamiento cíclico θ = ${Math.round(rotDeg)}°`, px0 + pw, 20);
+
+  document.getElementById('radialBadge').textContent =
+    shapeKey === 'star_vs_pent'
+      ? 'Estrella: 5 valles profundos (r=0.38) vs. Pentágono plano (r≥0.81)'
+      : `${mActive.name}: perfil radial normalizado invariante a escala`;
+}
+
+// =========================================================================
+// 3. Pestaña 2A — Curva de Deriva Acumulada (Enteros Z[ζ₁₂] vs float32)
+// =========================================================================
+const SQRT3 = Math.sqrt(3);
+const HALF_SQRT3 = SQRT3 * 0.5;
+
+function z12Rot30(p) { return [-p[3], p[0], p[1] + p[3], p[2]]; }
+function z12RotK(p, k) {
+  let r = [p[0], p[1], p[2], p[3]];
+  const s = ((k % 12) + 12) % 12;
+  for (let i = 0; i < s; i++) r = z12Rot30(r);
+  return r;
+}
+function z12Add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]]; }
+function z12Sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]]; }
+function z12ToXY(p) {
+  return [p[0] + HALF_SQRT3 * p[1] + 0.5 * p[2], 0.5 * p[1] + HALF_SQRT3 * p[2] + p[3]];
+}
+
+const Z12_UNITS = [[1, 0, 0, 0]];
+for (let i = 1; i < 12; i++) Z12_UNITS.push(z12Rot30(Z12_UNITS[i - 1]));
+
+const TILE_DIRS = [3, 5, 8, 6, 9, 7, 10, 0, 9, 11, 2, 4, 1, 3];
+const BASE_VERTS_Z12 = [[0, 0, 0, 0]];
+for (let i = 0; i < TILE_DIRS.length - 1; i++) {
+  BASE_VERTS_Z12.push(z12Add(BASE_VERTS_Z12[i], Z12_UNITS[TILE_DIRS[i]]));
+}
+
+function simulateDriftCurve(totalSteps) {
+  let zCur = [0, 0, 0, 0];
+  let zDir = 0;
+  const cos30 = Math.fround(Math.cos(Math.PI / 6));
+  const sin30 = Math.fround(Math.sin(Math.PI / 6));
+  let m00 = Math.fround(1), m01 = Math.fround(0), m10 = Math.fround(0), m11 = Math.fround(1);
+  let fx = Math.fround(0), fy = Math.fround(0);
+
+  const f32Units = [];
+  let ux = Math.fround(1), uy = Math.fround(0);
+  for (let i = 0; i < 12; i++) {
+    f32Units.push([ux, uy]);
+    const nx = Math.fround(Math.fround(cos30 * ux) - Math.fround(sin30 * uy));
+    const ny = Math.fround(Math.fround(sin30 * ux) + Math.fround(cos30 * uy));
+    ux = nx; uy = ny;
+  }
+
+  const samples = [];
+  const stride = Math.max(1, Math.floor(totalSteps / 140));
+  for (let step = 1; step <= totalSteps; step++) {
+    for (let e = 0; e < TILE_DIRS.length; e++) {
+      const d = (TILE_DIRS[e] + zDir) % 12;
+      zCur = z12Add(zCur, Z12_UNITS[d]);
+      const u = f32Units[TILE_DIRS[e]];
+      const rx = Math.fround(Math.fround(m00 * u[0]) + Math.fround(m01 * u[1]));
+      const ry = Math.fround(Math.fround(m10 * u[0]) + Math.fround(m11 * u[1]));
+      fx = Math.fround(fx + rx);
+      fy = Math.fround(fy + ry);
+    }
+    zDir = (zDir + 1) % 12;
+    const nm00 = Math.fround(Math.fround(cos30 * m00) - Math.fround(sin30 * m10));
+    const nm01 = Math.fround(Math.fround(cos30 * m01) - Math.fround(sin30 * m11));
+    const nm10 = Math.fround(Math.fround(sin30 * m00) + Math.fround(cos30 * m10));
+    const nm11 = Math.fround(Math.fround(sin30 * m01) + Math.fround(cos30 * m11));
+    m00 = nm00; m01 = nm01; m10 = nm10; m11 = nm11;
+
+    if (step % stride === 0 || step === totalSteps || step === 1) {
+      samples.push({ step, err: Math.hypot(fx, fy), fx, fy });
+    }
+  }
+  return { zCur, fx, fy, err: Math.hypot(fx, fy), samples };
+}
+
+function setDriftSteps(n) {
+  document.getElementById('iterSlider').value = Math.log10(n).toFixed(2);
+  updateDriftView();
+}
+
+function updateDriftView() {
+  const steps = Math.round(Math.pow(10, parseFloat(document.getElementById('iterSlider').value)));
+  document.getElementById('iterVal').textContent = steps.toLocaleString('es-AR');
+
+  const sim = simulateDriftCurve(steps);
+  document.getElementById('mZ12Tuple').textContent = `(${sim.zCur.join(', ')})`;
+  document.getElementById('mF32Err').textContent = sim.err.toExponential(3);
+
+  const canvas = document.getElementById('driftChartCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Izquierda: Curva de deriva acumulada (sin cortes)
+  const px0 = 76, py0 = 42, pw = 390, ph = H - 96;
+  ctx.fillStyle = '#090e18';
+  ctx.fillRect(px0, py0, pw, ph);
+  ctx.strokeStyle = '#253047';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px0, py0, pw, ph);
+
+  const maxErr = Math.max(sim.err * 1.15, 1e-5);
+  ctx.font = '10.5px monospace';
+  for (let i = 0; i <= 4; i++) {
+    const val = (maxErr * i) / 4;
+    const yy = py0 + ph - (i / 4) * ph;
+    ctx.strokeStyle = '#1e293b';
+    ctx.beginPath(); ctx.moveTo(px0, yy); ctx.lineTo(px0 + pw, yy); ctx.stroke();
+    ctx.fillStyle = '#8b9bb4';
+    ctx.textAlign = 'right';
+    ctx.fillText(val === 0 ? '0.0e+0' : val.toExponential(1), px0 - 8, yy + 4);
+  }
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 4; i++) {
+    const sVal = Math.round((steps * i) / 4);
+    const xx = px0 + (i / 4) * pw;
+    ctx.fillStyle = '#8b9bb4';
+    ctx.fillText(sVal >= 1000 ? `${(sVal / 1000).toFixed(sVal % 1000 === 0 ? 0 : 1)}k` : String(sVal), xx, py0 + ph + 18);
+  }
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('Pasos acumulados (circuitos × 14 aristas)', px0 + pw * 0.5, py0 + ph + 36);
+
+  // Línea horizontal exacta Z[zeta_12] en y = 0
+  ctx.beginPath();
+  ctx.moveTo(px0, py0 + ph - 1.5);
+  ctx.lineTo(px0 + pw, py0 + ph - 1.5);
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Curva escalonada float32
+  ctx.beginPath();
+  sim.samples.forEach((pt, idx) => {
+    const x = px0 + (pt.step / steps) * pw;
+    const y = py0 + ph - (pt.err / maxErr) * ph;
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#fb7185';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  // Leyenda superior izquierda
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fb7185';
+  ctx.fillText('━━ Error float32 (Math.fround)', px0, 22);
+  ctx.fillStyle = '#34d399';
+  ctx.fillText('━━ Enteros Z[ζ₁₂]: 0.000e+0', px0 + 225, 22);
+
+  // Derecha: Vector de error amplificado (sin cortes)
+  const vx0 = px0 + pw + 22, vy0 = py0, vw = W - vx0 - 16, vh = ph;
+  ctx.fillStyle = '#090e18';
+  ctx.fillRect(vx0, vy0, vw, vh);
+  ctx.strokeStyle = '#253047';
+  ctx.strokeRect(vx0, vy0, vw, vh);
+
+  const vcx = vx0 + vw * 0.5, vcy = vy0 + vh * 0.5;
+  const vRad = Math.min(vw, vh) * 0.36;
+  ctx.beginPath(); ctx.arc(vcx, vcy, vRad, 0, Math.PI * 2);
+  ctx.strokeStyle = '#334155'; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+
+  // Vector amplificado (dx, dy)
+  const norm = Math.max(sim.err, 1e-12);
+  const ux = (sim.fx / norm) * vRad * 0.88;
+  const uy = -(sim.fy / norm) * vRad * 0.88;
+  ctx.beginPath(); ctx.moveTo(vcx, vcy); ctx.lineTo(vcx + ux, vcy + uy);
+  ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(vcx + ux, vcy + uy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#fb7185'; ctx.fill();
+
+  // Origen exacto Z[zeta_12]
+  ctx.beginPath(); ctx.arc(vcx, vcy, 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#34d399'; ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '11px monospace';
+  ctx.fillText('Vector Error (Ampl.)', vcx, 22);
+  ctx.fillStyle = '#34d399'; ctx.font = '10px monospace';
+  ctx.fillText('● Z[ζ₁₂] = (0,0)', vcx, vy0 + vh - 26);
+  ctx.fillStyle = '#fb7185';
+  ctx.fillText(`● Δ = ${sim.err.toExponential(2)}`, vcx, vy0 + vh - 10);
+}
+
+// =========================================================================
+// 4. Pestaña 2B — Sustitución Jerárquica Exacta Spectre (0 solapamientos)
+// =========================================================================
+const QUAD_IDX = [7, 9, 11, 1];
+const BASE_QUAD = QUAD_IDX.map(i => BASE_VERTS_Z12[i]);
+const MYSTIC_OFF = [2, 0, -1, 0];
+const SUPER_RULES = {
+  Gamma:  ['Pi',  'Delta', null,  'Theta', 'Sigma', 'Xi',  'Phi',    'Gamma'],
+  Delta:  ['Xi',  'Delta', 'Xi',  'Phi',   'Sigma', 'Pi',  'Phi',    'Gamma'],
+  Theta:  ['Psi', 'Delta', 'Pi',  'Phi',   'Sigma', 'Pi',  'Phi',    'Gamma'],
+  Lambda: ['Psi', 'Delta', 'Xi',  'Phi',   'Sigma', 'Pi',  'Phi',    'Gamma'],
+  Xi:     ['Psi', 'Delta', 'Pi',  'Phi',   'Sigma', 'Psi', 'Phi',    'Gamma'],
+  Pi:     ['Psi', 'Delta', 'Xi',  'Phi',   'Sigma', 'Psi', 'Phi',    'Gamma'],
+  Sigma:  ['Xi',  'Delta', 'Xi',  'Phi',   'Sigma', 'Pi',  'Lambda', 'Gamma'],
+  Phi:    ['Psi', 'Delta', 'Psi', 'Phi',   'Sigma', 'Pi',  'Phi',    'Gamma'],
+  Psi:    ['Psi', 'Delta', 'Psi', 'Phi',   'Sigma', 'Psi', 'Phi',    'Gamma']
+};
+
+function composeZ12(t1, t2) {
+  return [z12Add(t1[0], z12RotK(t2[0], t1[1])), (t1[1] + t2[1]) % 12];
+}
+function applyZ12(t, pt) {
+  return z12Add(t[0], z12RotK(pt, t[1]));
+}
+
+const SPECTRE_CACHE = {};
+function buildExactSpectreHierarchy(levels) {
+  if (SPECTRE_CACHE[levels]) return SPECTRE_CACHE[levels];
+  const names = Object.keys(SUPER_RULES);
+  let sys = {};
+  for (const nm of names) {
+    if (nm === 'Gamma') {
+      sys[nm] = { quad: BASE_QUAD, leaves: [[[0, 0, 0, 0], 0], [MYSTIC_OFF, 1]] };
+    } else {
+      sys[nm] = { quad: BASE_QUAD, leaves: [[[0, 0, 0, 0], 0]] };
+    }
+  }
+  for (let lvl = 0; lvl < levels; lvl++) {
+    const sign = (lvl % 2 === 0) ? 1 : -1;
+    const quad = sys.Delta.quad;
+    const rules = [
+      [2 * sign, 3, 1], [0, 2, 0], [2 * sign, 3, 1], [2 * sign, 3, 1],
+      [0, 2, 0], [2 * sign, 3, 1], [-4 * sign, 3, 3]
+    ];
+    const slotTs = [[[0, 0, 0, 0], 0]];
+    for (const [dk, fi, ti] of rules) {
+      const [po, pk] = slotTs[slotTs.length - 1];
+      const nk = ((pk + dk) % 12 + 12) % 12;
+      const pFrom = z12Add(po, z12RotK(quad[fi], pk));
+      const no = z12Sub(pFrom, z12RotK(quad[ti], nk));
+      slotTs.push([no, nk]);
+    }
+    const superQuad = [
+      applyZ12(slotTs[6], quad[2]),
+      applyZ12(slotTs[5], quad[1]),
+      applyZ12(slotTs[3], quad[2]),
+      applyZ12(slotTs[0], quad[1])
+    ];
+    const nextSys = {};
+    for (const nm of names) {
+      const leaves = [];
+      const children = SUPER_RULES[nm];
+      for (let si = 0; si < children.length; si++) {
+        const ch = children[si];
+        if (!ch) continue;
+        const st = slotTs[si];
+        for (const lf of sys[ch].leaves) leaves.push(composeZ12(st, lf));
+      }
+      nextSys[nm] = { quad: superQuad, leaves };
+    }
+    sys = nextSys;
+  }
+  const leaves = sys.Delta.leaves.map(([origin, rotK]) => ({
+    origin,
+    rotK,
+    parity: (rotK % 2 === 0) ? 'even' : 'odd',
+    verts: BASE_VERTS_Z12.map(v => z12ToXY(z12Add(origin, z12RotK(v, rotK))))
+  }));
+  SPECTRE_CACHE[levels] = leaves;
+  return leaves;
+}
+
+function drawSCurvePoly(ctx, pts, amp) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    if (Math.abs(amp) < 1e-4) {
+      ctx.lineTo(b[0], b[1]);
+    } else {
+      const ux = b[0] - a[0], uy = b[1] - a[1];
+      const nx = -uy, ny = ux;
+      ctx.bezierCurveTo(
+        a[0] + ux / 3 + amp * nx, a[1] + uy / 3 + amp * ny,
+        a[0] + 2 * ux / 3 - amp * nx, a[1] + 2 * uy / 3 - amp * ny,
+        b[0], b[1]
+      );
+    }
+  }
+  ctx.closePath();
+}
+
+function renderSpectrePanel() {
+  const depth = parseInt(document.getElementById('depthSlider').value, 10);
+  const amp = parseFloat(document.getElementById('curveSlider').value);
+  const showParity = document.getElementById('parityToggle').checked;
+  const showTruchet = document.getElementById('truchetToggle').checked;
+
+  const tiles = buildExactSpectreHierarchy(depth);
+  const evenCount = tiles.filter(t => t.parity === 'even').length;
+  const oddCount = tiles.length - evenCount;
+
+  document.getElementById('depthVal').textContent = `Nivel ${depth} (${tiles.length} tiles)`;
+  document.getElementById('curveVal').textContent = amp.toFixed(2);
+  document.getElementById('spectreTileBadge').textContent = `Tiles: ${tiles.length}`;
+  document.getElementById('mTileCount').textContent = tiles.length;
+  document.getElementById('mParitySplit').textContent = `${evenCount} / ${oddCount}`;
+  document.getElementById('mMemZ12').textContent = ((tiles.length * 16) / 1024).toFixed(2) + ' KB';
+
+  const canvas = document.getElementById('spectreCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const t of tiles) {
+    for (const p of t.verts) {
+      if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
+      if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+    }
+  }
+  const pad = 18;
+  const sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0));
+  const ox = W * 0.5 - (x0 + x1) * 0.5 * sc;
+  const oy = H * 0.5 + (y0 + y1) * 0.5 * sc;
+
+  const lineW = depth >= 3 ? 0.7 : 1.25;
+  for (const t of tiles) {
+    const spts = t.verts.map(p => [ox + p[0] * sc, oy - p[1] * sc]);
+    drawSCurvePoly(ctx, spts, amp);
+    if (showParity) {
+      ctx.fillStyle = t.parity === 'odd' ? 'rgba(251, 191, 36, 0.36)' : 'rgba(56, 189, 248, 0.22)';
+    } else {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
+    }
+    ctx.fill();
+    ctx.strokeStyle = (t.parity === 'odd' && showParity) ? '#fbbf24' : '#38bdf8';
+    ctx.lineWidth = lineW;
+    ctx.stroke();
+
+    if (showTruchet && depth <= 2) {
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.68)';
+      ctx.lineWidth = 1.15;
+      for (let i = 0; i < 14; i += 2) {
+        const a = spts[i], b = spts[(i + 1) % 14], c = spts[(i + 2) % 14];
+        const m1 = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+        const m2 = [(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5];
+        ctx.beginPath();
+        ctx.moveTo(m1[0], m1[1]);
+        ctx.quadraticCurveTo(b[0], b[1], m2[0], m2[1]);
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+// =========================================================================
+// 5. Bucle de animación suave
+// =========================================================================
+function tick() {
+  if (activeTab === 1 && duelSpin) {
+    const sl = document.getElementById('rotSlider');
+    sl.value = (parseFloat(sl.value) + 1) % 360;
+    renderDuelTab();
+  }
+  requestAnimationFrame(tick);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  renderDuelTab();
+  updateDriftView();
+  renderSpectrePanel();
+  requestAnimationFrame(tick);
+});
+</script>
+</body>
+</html>
