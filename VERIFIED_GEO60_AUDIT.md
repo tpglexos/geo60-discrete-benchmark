@@ -13,24 +13,27 @@
   ```text
   be942efb79617ce972eb4f0f7d9ebbc45577f2ca59a1f002cadf2ef745aec454
   ```
-- **Digest SHA-256 de la matriz determinista de baselines públicos (`Prueba 3`, incluye Fourier 2D, PCA-32×32 e `int8` 1024 B):**
+- **Digest SHA-256 de la matriz determinista EN VIVO (`Prueba 3` V5, 36 arquetipos · 360 consultas/régimen · IC 95% Wilson desde `.npz`):**
   ```text
-  aafe3d77500b9bf01267fa97c362ed385bb9b529d81b817e6fc41b523db1cd23
+  6c8d62fdb27fd7e1dbd01f9cd8370ac3e4f38ab5496486a83a9b561d9101aa26
   ```
-- **Digest SHA-256 del bloque de estrés angular fuera de $C_{12}$ (`Prueba 4`: $17^\circ, 23^\circ, C_5=72^\circ$, escala $0.75\times\text{--}1.35\times$, traslación y aliasing):**
+- **Digest SHA-256 del bloque de estrés angular fuera de $C_{12}$ y sonda morfológica (`Prueba 4` V5, `Q = 360` + `20` cierre de huecos desde `.npz`):**
   ```text
-  651c2a0f3dcbc6bf6980bd61cdcb8da3d66d6f507975e45d11831e211ead1c6c
+  76a3cdbf10b4fb26ba2b32b70fd02b0f3855915ba7e993a7b3b37c144ba69ab2
   ```
 
-| Artefacto público verificado | Digest `SHA-256` |
+| Artefacto público verificado (V5) | Digest `SHA-256` |
 |---|---|
-| `run_reproducible_bench.py` | `3bb51a6507cf8da83ac04114df9f93e762f02829269ec96b95dd80cc2ae785c2` |
-| `generate_charts.py` | `852cd15a1d8003785afb9983885641d7b299a9edfda2b672f5f2bec04fe89088` |
-| `demo.html` | `864a24647c92ae47d3d565d3c0069831bd98ce9aed11f17f586340e93ec27495` |
-| `index.html` (idéntico a `demo.html`) | `864a24647c92ae47d3d565d3c0069831bd98ce9aed11f17f586340e93ec27495` |
+| `LICENSE` (MIT) | `68512a2ce547eeecaa9f174087010b48b61f8be1b366070842b61ea39e8427d8` |
+| `avx2_bandwidth_bench.c` | `b59eaec55694f594928355c80de037b8096a90517aa0eddc57496f09753a617e` |
+| `data/geo60_eval_signatures.npz` | `3de32800c26be88a8f3cb743590e904c9731a2cba2dce28c31fef44fc27539f6` |
+| `run_reproducible_bench.py` | `2218b2f390f85fc759e0cc44454d59f69a797a20d90852d23791c4bff448f3fb` |
+| `generate_charts.py` | `a535234b3aca3156ef8e255049c5506b01481b7bf68986dbb1d1f73b8f76411d` |
+| `demo.html` | `a149c3251bdfccd0bf78624a17749a4529d1b424cd2c8ac1488b4847e93fc026` |
+| `index.html` (idéntico a `demo.html`) | `a149c3251bdfccd0bf78624a17749a4529d1b424cd2c8ac1488b4847e93fc026` |
 | `assets/cache_wall_n3_n6.svg` | `c1d1854c0bb4a137b677b2637aa60e03842dbc3dd2389ec04c948bfffea9afea` |
-| `assets/l1_lut_speedup.svg` | `ef4af23154921b338f0a87e2ab69d319352ce667ce5af5006cca0ddf803f8f9f` |
-| `assets/invariance_comparison.svg` | `a4290f5f0c4505436c939d356fdff892751ff425b1d7324b7060ddd3e26e0e40` |
+| `assets/l1_lut_speedup.svg` | `2d7de211501158827a3b8058dc158024538fa660e4cd5cf17eb0c1794a094210` |
+| `assets/invariance_comparison.svg` | `65f96e19e9079606ac9001d258f6e86b395778f2d66376f53c91b2bc564614e3` |
 
 ---
 
@@ -90,30 +93,42 @@
 | ORB + BFMatcher | 3448 B | 0.7333 | 0.8528 | 1.0000 | +0.3319 | +3.1522 |
 | Dense 32x32 (`f32`) | 4096 B | 0.7333 | 0.7969 | 0.8733 | +0.1951 | +2.1022 |
 
-### 6. Endurecimiento de baselines públicos reproducibles (`Fourier 2D`, `PCA-32x32` y `Dense int8 1024 B`, `12` arquetipos)
+### 6. Evaluación EN VIVO ampliada V5 (`36` arquetipos · `360` consultas/régimen · IC 95% Wilson · desde `data/geo60_eval_signatures.npz`)
 
-Resultados reproducibles localmente con `python3 run_reproducible_bench.py` (`SHA-256`: `aafe3d77500b9bf01267fa97c362ed385bb9b529d81b817e6fc41b523db1cd23`):
+Cero constantes fijas en código: todas las métricas de Geo60 y de los 6 baselines públicos se calculan en vivo con `python3 run_reproducible_bench.py` (`SHA-256 Prueba 3`: `6c8d62fdb27fd7e1dbd01f9cd8370ac3e4f38ab5496486a83a9b561d9101aa26`):
 
-| Régimen | Método | Bytes/Activo | Recall@1 | MRR | ROC-AUC | Margen (`mu_pos - mu_neg`) | Cohen's d |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Escala extrema (`Q = 48`) | Fourier 2D Contour (`f32`) | 256 B | 1.0000 | 1.0000 | 0.9973 | +0.0556 | +1.0201 |
-| Escala extrema (`Q = 48`) | Dense 32×32 `int8` (igualdad 1 KB) | 1024 B | 1.0000 | 1.0000 | 1.0000 | +0.3270 | +2.0604 |
-| Escala extrema (`Q = 48`) | PCA-32×32 (`f32`) | 4096 B | 0.8125 | 0.8569 | 0.9216 | +0.2601 | +1.8172 |
-| Rotación arbitraria (`Q = 48`) | Fourier 2D Contour (`f32`) | 256 B | 1.0000 | 1.0000 | 1.0000 | +0.0565 | +1.0348 |
-| Rotación arbitraria (`Q = 48`) | Dense 32×32 `int8` (igualdad 1 KB) | 1024 B | 0.3542 | 0.5003 | 0.7061 | +0.1200 | +0.7568 |
-| Rotación arbitraria (`Q = 48`) | PCA-32×32 (`f32`) | 4096 B | 0.7917 | 0.8328 | 0.9184 | +0.2500 | +1.6910 |
-| Negativos difíciles (`Q = 24`) | Fourier 2D Contour (`f32`) | 256 B | 1.0000 | 1.0000 | 1.0000 | +0.0199 | +7.3707 |
-| Negativos difíciles (`Q = 24`) | Dense 32×32 `int8` (igualdad 1 KB) | 1024 B | 0.7083 | 0.7729 | 0.8438 | +0.1823 | +1.8209 |
-| Negativos difíciles (`Q = 24`) | PCA-32×32 (`f32`) | 4096 B | 0.8333 | 0.8653 | 0.9236 | +0.2114 | +2.1527 |
+| Régimen (`Q = 360`) | Método | Bytes | Recall@1 | IC 95% (Wilson) | MRR | ROC-AUC | Cohen's d |
+|---|---|---:|---:|---|---:|---:|---:|
+| Escala extrema | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 1.0000 | `[0.9894, 1.0000]` | 1.0000 | 0.9999 | +2.09 |
+| Escala extrema | **Geo60 (`Z_240 u8`, .npz vivo)** | **1024 B** | **0.8917** | `[0.8553, 0.9197]` | 0.9304 | 0.9766 | +2.19 |
+| Escala extrema | PCA-32×32 (`f32`) | 4096 B | 0.7611 | `[0.7145, 0.8023]` | 0.7964 | 0.9006 | +1.67 |
+| Escala extrema | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.7028, 0.7919]` | 0.8264 | 0.9842 | +1.03 |
+| Rotación arbitraria | **Geo60 (`Z_240 u8`, .npz vivo)** | **1024 B** | **0.8806** | `[0.8430, 0.9101]` | 0.9217 | 0.9696 | +2.17 |
+| Rotación arbitraria | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.7028, 0.7919]` | 0.8264 | 0.9868 | +1.04 |
+| Rotación arbitraria | PCA-32×32 (`f32`) | 4096 B | 0.6667 | `[0.6164, 0.7134]` | 0.7215 | 0.8814 | +1.54 |
+| Rotación arbitraria | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.2472 | `[0.2055, 0.2943]` | 0.3525 | 0.6799 | +0.67 |
+| Negativos difíciles (global) | **Geo60 (`Z_240 u8`, .npz vivo)** | **1024 B** | **0.8556** | `[0.8155, 0.8881]` | 0.9231 | 0.9921 | +2.36 |
+| Negativos difíciles (`star_vs_polygon`, `Q=180`) | Geo60 vs. Fourier 2D | 1024 / 256 B | 0.9167 / 0.9167 | `[0.8671, 0.9489]` | — | 1.0000 / 1.0000 | +4.81 / +3.72 |
+| Negativos difíciles (`hole_topology`, `Q=180`) | **Geo60 vs. Fourier 2D** | 1024 / 256 B | **0.7944 / 0.0000** | `[0.7296, 0.8470]` vs `[0.0000, 0.0209]` | — | **0.9742 / 0.5000** | **+1.55 / +0.00** |
+| Rotación sin huecos (`27` formas, `Q=270`) | Fourier 2D vs. Geo60 | 256 / 1024 B | **1.0000** vs 0.8963 | — | — | — | Fourier 2D supera a Geo60 |
+| Rotación con huecos (`9` formas, `Q=90`) | **Geo60** vs. Fourier 2D | 1024 / 256 B | **0.9444** vs 0.2222 | — | — | — | Geo60 supera a Fourier 2D |
 
-### 7. Estrés angular fuera de $C_{12}$ (`Prueba 4`: $17^\circ, 23^\circ, C_5=72^\circ$, escala $0.75\times\text{--}1.35\times$, traslación y aliasing)
+### 7. Estrés angular fuera de $C_{12}$ (`Prueba 4` V5, `Q = 360`) y Sonda Morfológica en Vivo
 
-Resultados deterministas (`SHA-256`: `651c2a0f3dcbc6bf6980bd61cdcb8da3d66d6f507975e45d11831e211ead1c6c`):
-- **Resolución $\mathbb{Z}_{240}$ ($\Delta\theta = 1.5^\circ$):** error máximo en barrido continuo de 36.000 ángulos = `0.7500°` (media `0.3750°`). Exacto (`0.00°`) en $C_5 = 72^\circ$ (`48/240`, `star_5` corr. cíclica `0.9997`), $C_8 = 45^\circ$ (`30/240`) y $C_{12} = 30^\circ$ (`20/240`); acotado en `17°` (`11/240`, `+0.50°`, corr. raster `0.9893`) y `23°` (`15/240`, `+0.50°`, corr. raster `0.9951`).
-- **Estrés rasterizado combinado (`Q = 48`):** `Hu Moments` `R@1 = 0.2500` (`d = +1.47`), `Dense 32x32 f32` `0.3958` (`d = +0.90`), `Dense 32x32 int8 (1024 B)` `0.3958` (`d = +0.90`), `ORB` `0.5208` (`d = +2.04`), `PCA-32x32` `0.8333` (`d = +1.57`), `Fourier 2D` `1.0000` (`margin = +0.0563`, `d = +1.03`).
+Resultados deterministas (`SHA-256`: `76a3cdbf10b4fb26ba2b32b70fd02b0f3855915ba7e993a7b3b37c144ba69ab2`):
+- **Resolución $\mathbb{Z}_{240}$ ($\Delta\theta = 1.5^\circ$):** error máximo en barrido continuo de 36.000 ángulos = `0.7500°` (media `0.3750°`). Exacto (`0.00°`) en $C_5 = 72^\circ$ (`48/240`, `star_5_sharp` corr. cíclica `0.9997`), $C_8 = 45^\circ$ (`30/240`) y $C_{12} = 30^\circ$ (`20/240`); acotado en `17°` (`11/240`, `+0.50°`) y `23°` (`15/240`, `+0.50°`).
+- **Estrés rasterizado combinado EN VIVO (`Q = 360`):** **Geo60 `0.8778 [0.8399, 0.9077]` (`d = +2.16`)**, Fourier 2D `0.7500 [0.7028, 0.7919]` (`AUC = 0.9857`), PCA-32×32 `0.6778 [0.6278, 0.7240]`, ORB `0.3611`, Dense `int8/f32` `0.2361`, Hu `0.1861`.
+- **Sonda de fallo topológico (cierre morfológico en vivo desde `.npz`, `5` figuras perforadas × `4` radios):** `k=9 px`: `R@1 = 1.00` (`0/5` colapsados); `k=25 px`: `R@1 = 1.00` (`0/5` colapsados); `k=45 px`: `R@1 = 0.60` (`2/5` huecos sellados mutan al gemelo sólido); `k=75 px`: `R@1 = 0.40` (`2/5` colapsados + dilatación severa).
 
-- **PCA-32×32 (`4096 B`):** alinea bien figuras asimétricas, pero su tensor de inercia se vuelve isotrópico ($\lambda_1 \approx \lambda_2$) en siluetas con simetría rotacional $C_n$ ($n \ge 3$), degradando `Recall@1` a `0.7917–0.8333` con `4×` más RAM que Geo60.
-- **Fourier 2D sobre contorno (`256 B`):** invariante exacto sobre un contorno externo simple, pero concentra su energía en $|F_1|$ (margen coseno comprimido a `+0.0199` en estrella vs. pentágono y `d = +1.03` en rotación frente a `+0.4325` / `d = +13.47` en Geo60) y no captura huecos internos.
+### 8. Benchmark público C/AVX2 de ancho de banda DRAM (`avx2_bandwidth_bench.c`, `N = 50,000 × 1024`)
+
+Compilado con `gcc -O3 -march=native -mavx2 avx2_bandwidth_bench.c -o /tmp/avx2_bandwidth_bench -lm` (1 hilo CPU, verificación `Z_240 L1 err=0`, `int8 dot err=0`, `f32 max_abs_err=4.91e-06`):
+
+| Kernel AVX2 (`N = 50,000 × 1024`) | Memoria | p50 (ms) | ns / comp. | p95 (ms) | p99 (ms) | Mops/s | QPS | Ancho de banda efectivo |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| AVX2 `int8` dot product (`maddubs`+`madd`) | 48.828 MiB | 1.895 | 37.9 ns | 2.246 | 2.323 | 27,019.6 | 527.7 | 25.16 GiB/s (27.02 GB/s) |
+| AVX2 $\mathbb{Z}_{240}$ circular L1 (`u8`) | 48.828 MiB | 2.546 | 50.9 ns | 2.967 | 3.063 | 20,108.2 | 392.7 | 18.73 GiB/s (20.11 GB/s) |
+| AVX2 `float32` dot product (`fmadd_ps`) | 195.312 MiB | 6.799 | 136.0 ns | 7.454 | 7.494 | 7,530.1 | 147.1 | 28.05 GiB/s (30.12 GB/s) |
 
 ---
 

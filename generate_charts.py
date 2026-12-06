@@ -108,61 +108,63 @@ def generate_cache_wall_svg(out_path: Path) -> None:
 
 
 def generate_l1_lut_speedup_svg(out_path: Path) -> None:
-    w, h = 920, 480
+    w, h = 920, 495
     lines = _svg_header(
         w, h,
-        "Aceleración L1 LUT (Sin DIV) y Kernel C/AVX2 en Catálogo N = 50,000",
-        "Throughput modular (6.1×), latencia 50k: 76.8 ms → 15.1 ms (SIMD) → 1.92 ms (AVX2, 38.4 ns/cmp) con 4× menos RAM",
+        "Aceleración L1 LUT (Sin DIV) y Ancho de Banda DRAM AVX2 (N = 50,000 × 1024)",
+        "Comparativa justa C/AVX2: Z₂₄₀ u8 (48.8 MiB) vs. int8 dot (48.8 MiB) vs. float32 (195.3 MiB, 4× tráfico DRAM)",
     )
-    lx, ly, lw, lh = 32, 86, 396, 352
+    lx, ly, lw, lh = 32, 86, 376, 366
     lines.append(f'  <rect x="{lx}" y="{ly}" width="{lw}" height="{lh}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
-    lines.append(f'  <text x="{lx + 18}" y="{ly + 28}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="14" font-weight="700">Throughput Modular Z₂₄₀ (Mops/s)</text>')
-    lines.append(f'  <text x="{lx + 18}" y="{ly + 46}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="11">Eliminando instrucción DIV mediante LUT en L1</text>')
+    lines.append(f'  <text x="{lx + 18}" y="{ly + 28}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="14" font-weight="700">Throughput Modular Z₆₀ (Mops/s)</text>')
+    lines.append(f'  <text x="{lx + 18}" y="{ly + 46}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="10.5">Sin DIV en hot loop (L1d 256 B)</text>')
 
-    base_y, max_bar_h = ly + lh - 56, 210.0
+    base_y, max_bar_h = ly + lh - 64, 210.0
     for i, (lbl, val, col, vtxt) in enumerate([
-        ("Baseline (con DIV)", 810.0, ROSE, "810 Mops/s"),
-        ("L1 LUT (sin DIV)", 4943.0, EMERALD, "4,943 Mops/s (6.1×)"),
+        ("Con DIV (% m)", 810.0, ROSE, "810 Mops/s"),
+        ("Sin DIV (L1)", 4943.0, EMERALD, "4,943 Mops/s (6.1×)"),
     ]):
         bh = (val / 5500.0) * max_bar_h
-        bx = lx + 48 + i * 180
+        bx = lx + 42 + i * 172
         by = base_y - bh
-        lines.append(f'  <rect x="{bx}" y="{by:.1f}" width="115" height="{bh:.1f}" rx="6" fill="{col}" fill-opacity="0.88"/>')
-        lines.append(f'  <text x="{bx + 57.5:.1f}" y="{by - 10:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="11.5" font-weight="700">{vtxt}</text>')
-        lines.append(f'  <text x="{bx + 57.5:.1f}" y="{base_y + 20}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="11">{lbl}</text>')
-    lines.append(f'  <line x1="{lx + 24}" y1="{base_y}" x2="{lx + lw - 24}" y2="{base_y}" stroke="{BORDER}" stroke-width="1.5"/>')
+        lines.append(f'  <rect x="{bx}" y="{by:.1f}" width="110" height="{bh:.1f}" rx="6" fill="{col}" fill-opacity="0.88"/>')
+        lines.append(f'  <text x="{bx + 55.0:.1f}" y="{by - 10:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="11" font-weight="700">{vtxt}</text>')
+        lines.append(f'  <text x="{bx + 55.0:.1f}" y="{base_y + 20}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="10.5">{lbl}</text>')
+    lines.append(f'  <line x1="{lx + 20}" y1="{base_y}" x2="{lx + lw - 20}" y2="{base_y}" stroke="{BORDER}" stroke-width="1.5"/>')
 
-    rx, ry, rw, rh = 448, 86, 440, 352
+    rx, ry, rw, rh = 428, 86, 460, 366
     lines.append(f'  <rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
-    lines.append(f'  <text x="{rx + 18}" y="{ry + 28}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="14" font-weight="700">Búsqueda en Catálogo N = 50,000</text>')
-    lines.append(f'  <text x="{rx + 18}" y="{ry + 46}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="10.5">Latencia p50 (ms) y RAM residente (1 hilo CPU)</text>')
+    lines.append(f'  <text x="{rx + 18}" y="{ry + 28}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="14" font-weight="700">Búsqueda N = 50,000: Paridad RAM vs. float32</text>')
+    lines.append(f'  <text x="{rx + 18}" y="{ry + 46}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="10.5">avx2_bandwidth_bench.c (1 hilo CPU) · Latencia p50 (ms) y GB/s</text>')
 
-    for i, (lbl, val, ram, col, vtxt) in enumerate([
-        ("int16 / f32 ref", 76.8, "195.3 MB f32", ROSE, "76.8 ms"),
-        ("Geo60 SIMD u8", 15.1, "48.8 MB RAM", CYAN, "15.1 ms"),
-        ("Geo60 AVX2", 1.92, "38.4 ns/cmp", EMERALD, "1.92 ms (40×)"),
+    for i, (lbl, val, sub, col, vtxt) in enumerate([
+        ("NumPy SIMD u8", 12.69, "48.8 MiB", VIOLET, "12.69 ms"),
+        ("AVX2 f32 dot", 6.80, "195.3 MiB · 30.1 GB/s", ROSE, "6.80 ms"),
+        ("AVX2 Z₂₄₀ L1", 2.55, "48.8 MiB · 20.1 GB/s", CYAN, "2.55 ms"),
+        ("AVX2 int8 dot", 1.90, "48.8 MiB · 27.0 GB/s", EMERALD, "1.90 ms"),
     ]):
-        bh = max(10.0, (val / 90.0) * max_bar_h)
-        bx = rx + 30 + i * 134
+        bh = max(14.0, (val / 14.5) * max_bar_h)
+        bx = rx + 20 + i * 108
         by = base_y - bh
-        lines.append(f'  <rect x="{bx}" y="{by:.1f}" width="102" height="{bh:.1f}" rx="6" fill="{col}" fill-opacity="0.90"/>')
-        lines.append(f'  <text x="{bx + 51.0:.1f}" y="{by - 10:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="11" font-weight="700">{vtxt}</text>')
-        lines.append(f'  <text x="{bx + 51.0:.1f}" y="{base_y + 20}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="10.5">{lbl}</text>')
-        lines.append(f'  <text x="{bx + 51.0:.1f}" y="{base_y + 37}" text-anchor="middle" fill="{AMBER}" font-family="{FONT_MONO}" font-size="10">{ram}</text>')
-    lines.append(f'  <line x1="{rx + 20}" y1="{base_y}" x2="{rx + rw - 20}" y2="{base_y}" stroke="{BORDER}" stroke-width="1.5"/>')
+        lines.append(f'  <rect x="{bx}" y="{by:.1f}" width="92" height="{bh:.1f}" rx="6" fill="{col}" fill-opacity="0.90"/>')
+        lines.append(f'  <text x="{bx + 46.0:.1f}" y="{by - 8:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="10.5" font-weight="700">{vtxt}</text>')
+        lines.append(f'  <text x="{bx + 46.0:.1f}" y="{base_y + 19}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.5">{lbl}</text>')
+        lines.append(f'  <text x="{bx + 46.0:.1f}" y="{base_y + 34}" text-anchor="middle" fill="{AMBER}" font-family="{FONT_MONO}" font-size="8.5">{sub}</text>')
+    lines.append(f'  <line x1="{rx + 16}" y1="{base_y}" x2="{rx + rw - 16}" y2="{base_y}" stroke="{BORDER}" stroke-width="1.5"/>')
+    lines.append(f'  <text x="{rx + 18}" y="{base_y + 52}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">Ganancia sobre f32 impulsada por mover 4× menos bytes desde DRAM/L3 (top-1 Z₂₄₀: 1.92 ms / 38.4 ns).</text>')
 
     lines.extend(_svg_footer(w, h))
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def generate_invariance_comparison_svg(out_path: Path) -> None:
-    w, h = 920, 520
+    w, h = 920, 540
     lines = _svg_header(
         w, h,
-        "Comparativa de Invariancia y Negativos Difíciles (Recall@1 %)",
-        "Geo60 Z₂₄₀ (1 KB, d=+13.47) frente a Fourier 2D (256 B, d=+1.03..+7.37), PCA-32×32 (4 KB), Dense f32, ORB y Hu",
+        "Evaluación En Vivo (.npz Real · 36 Arquetipos · 360 Consultas/Régimen)",
+        "Recall@1 % con IC 95% Wilson: Geo60 (1 KB) vs. Fourier 2D (256 B), PCA-32×32 (4 KB), Dense int8/f32 y Hu",
     )
-    px0, py0, pw, ph = 74, 94, 810, 310
+    px0, py0, pw, ph = 72, 94, 816, 320
     lines.append(f'  <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
     y_of = lambda pct: py0 + ph - (pct / 100.0) * (ph - 26)
 
@@ -173,44 +175,49 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
 
     groups = [
         (
-            "Rotación Arbitraria",
-            [("Geo60", 98.4, EMERALD), ("Fourier 2D", 100.0, CYAN), ("PCA-32×32", 79.2, AMBER), ("Dense f32", 29.7, ROSE)],
+            "Rotación (Q=360)",
+            [("Geo60", 88.1, EMERALD), ("Fourier 2D", 75.0, CYAN), ("PCA-32", 66.7, AMBER), ("Dense i8", 24.7, ROSE)],
         ),
         (
-            "Escala Extrema",
-            [("Geo60", 98.4, EMERALD), ("Fourier 2D", 100.0, CYAN), ("PCA-32×32", 81.3, AMBER), ("Hu", 48.4, VIOLET)],
+            "Estrella vs. Políg. (Q=180)",
+            [("Geo60", 91.7, EMERALD), ("Fourier 2D", 91.7, CYAN), ("PCA-32", 62.2, AMBER), ("Hu", 12.2, VIOLET)],
         ),
         (
-            "Negativos Difíciles",
-            [("Geo60", 100.0, EMERALD), ("Fourier 2D", 100.0, CYAN), ("PCA-32×32", 83.3, AMBER), ("ORB / f32", 73.3, ROSE), ("Hu", 23.3, VIOLET)],
+            "Topología Huecos (Q=180)",
+            [("Geo60", 79.4, EMERALD), ("PCA-32", 77.2, AMBER), ("Fourier 2D", 0.0, CYAN)],
+        ),
+        (
+            "Estrés Prueba 4 (Q=360)",
+            [("Geo60", 87.8, EMERALD), ("Fourier 2D", 75.0, CYAN), ("PCA-32", 67.8, AMBER), ("Dense i8", 23.6, ROSE)],
         ),
     ]
     group_w = pw / len(groups)
     base_y = y_of(0)
     for gi, (gname, series) in enumerate(groups):
         gx_center = px0 + (gi + 0.5) * group_w
-        bar_w = 40 if len(series) == 4 else 35
-        gap = 8
+        bar_w = 34 if len(series) == 4 else 40
+        gap = 7
         start_x = gx_center - (len(series) * bar_w + (len(series) - 1) * gap) * 0.5
         for si, (_, val, col) in enumerate(series):
             bx = start_x + si * (bar_w + gap)
             by = y_of(val)
-            lines.append(f'  <rect x="{bx:.1f}" y="{by:.1f}" width="{bar_w}" height="{base_y - by:.1f}" rx="4" fill="{col}" fill-opacity="0.9"/>')
-            lines.append(f'  <text x="{bx + bar_w * 0.5:.1f}" y="{by - 6:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="10" font-weight="700">{val:.1f}%</text>')
-        lines.append(f'  <text x="{gx_center:.1f}" y="{base_y + 22}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_SANS}" font-size="12" font-weight="600">{escape(gname)}</text>')
+            bh = max(3.0, base_y - by)
+            lines.append(f'  <rect x="{bx:.1f}" y="{base_y - bh:.1f}" width="{bar_w}" height="{bh:.1f}" rx="4" fill="{col}" fill-opacity="0.9"/>')
+            lines.append(f'  <text x="{bx + bar_w * 0.5:.1f}" y="{base_y - bh - 6:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="9.5" font-weight="700">{val:.1f}%</text>')
+        lines.append(f'  <text x="{gx_center:.1f}" y="{base_y + 22}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_SANS}" font-size="11.5" font-weight="600">{escape(gname)}</text>')
 
-    lx, ly = px0 + 14, py0 + ph + 46
+    lx, ly = px0 + 12, py0 + ph + 46
     for lbl, col, step in [
-        ("Geo60 Z₂₄₀ (1 KB · d=+13.47)", EMERALD, 198),
-        ("Fourier 2D (256 B · d=+1.03)", CYAN, 192),
-        ("PCA-32×32 (4 KB)", AMBER, 138),
-        ("Dense f32 / ORB", ROSE, 136),
-        ("Hu Moments", VIOLET, 120),
+        ("Geo60 Z₂₄₀ (1024 B · .npz vivo)", EMERALD, 212),
+        ("Fourier 2D (256 B · sin huecos)", CYAN, 206),
+        ("PCA-32×32 (4096 B)", AMBER, 146),
+        ("Dense int8/f32", ROSE, 128),
+        ("Hu Moments", VIOLET, 110),
     ]:
         lines.append(f'  <rect x="{lx}" y="{ly - 10}" width="12" height="12" rx="3" fill="{col}"/>')
-        lines.append(f'  <text x="{lx + 17}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="10.2">{lbl}</text>')
+        lines.append(f'  <text x="{lx + 17}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="10">{lbl}</text>')
         lx += step
-    lines.append(f'  <text x="{px0 + 14}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="10">Nota: Fourier 2D opera solo sobre contorno externo (ignora huecos internos) y reduce margen d (+1.03 vs. Geo60 +2.54); PCA falla en simetrías C_n (λ₁≈λ₂).</text>')
+    lines.append(f'  <text x="{px0 + 12}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">Honestidad: en 27 figuras sin huecos (rot.), Fourier 2D logra 100.0% (256 B) vs. Geo60 89.6%; en 9 figuras con huecos, Geo60 logra 94.4% vs. Fourier 22.2% (0.0% en pares trampa).</text>')
     lines.extend(_svg_footer(w, h))
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

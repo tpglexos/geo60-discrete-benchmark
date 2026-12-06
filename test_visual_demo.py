@@ -39,8 +39,8 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
     def test_a_svg_charts_are_valid_xml_with_positive_dimensions(self) -> None:
         expected_metrics = {
             "cache_wall_n3_n6.svg": ["559", "272,791", "32 KiB", "512 KiB", "4.64 MB", "29.84 MB"],
-            "l1_lut_speedup.svg": ["810", "4,943", "76.8 ms", "15.1 ms", "1.92 ms", "38.4 ns", "48.8 MB", "195.3 MB"],
-            "invariance_comparison.svg": ["98.4%", "29.7%", "100.0%", "73.3%", "23.3%", "79.2%", "83.3%"],
+            "l1_lut_speedup.svg": ["810", "4,943", "12.69 ms", "6.80 ms", "2.55 ms", "1.90 ms", "48.8 MiB", "195.3 MiB", "38.4 ns"],
+            "invariance_comparison.svg": ["88.1%", "75.0%", "91.7%", "79.4%", "0.0%", "87.8%", "12.2%"],
         }
         for fname, markers in expected_metrics.items():
             svg_path = ASSETS_DIR / fname
@@ -75,13 +75,13 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
             "23.3%",
             "32.8%",
             "29.7%",
-            "+13.47",
             "1024 B",
-            "38.4 ns",
-            "1.92 ms",
-            "26,712 Mops/s",
+            "38.4–50.9 ns",
+            "88.1%",
+            "94.4%",
+            "36 arquetipos",
         ):
-            self.assertIn(marker, html, f"Falta marcador V2 '{marker}' en demo.html")
+            self.assertIn(marker, html, f"Falta marcador V5 '{marker}' en demo.html")
 
         # Cero dependencias externas, cero CDN, cero <script src=...>
         self.assertIsNone(re.search(r"<script[^>]+src\s*=", html, flags=re.IGNORECASE))

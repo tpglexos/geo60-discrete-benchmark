@@ -14,6 +14,7 @@ import base64
 import math
 import sys
 import unittest
+import zipfile
 from pathlib import Path
 from typing import Any, List, Tuple
 
@@ -75,14 +76,17 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
 
     def test_required_minimal_structure_and_authorship(self) -> None:
         required = {
+            "LICENSE",
             "README.md",
             "NOTICE.md",
             "requirements.txt",
             "run_reproducible_bench.py",
+            "avx2_bandwidth_bench.c",
             "VERIFIED_GEO60_AUDIT.md",
             "test_public_showcase.py",
             "demo.html",
             "index.html",
+            "geo60_eval_signatures.npz",
         }
         present = {p.name for p in _iter_public_files()}
         self.assertTrue(required.issubset(present), f"Faltan archivos: {required - present}")
@@ -90,10 +94,14 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         readme = (PUBLIC_ROOT / "README.md").read_text(encoding="utf-8")
         notice = (PUBLIC_ROOT / "NOTICE.md").read_text(encoding="utf-8")
         audit = (PUBLIC_ROOT / "VERIFIED_GEO60_AUDIT.md").read_text(encoding="utf-8")
+        lic = (PUBLIC_ROOT / "LICENSE").read_text(encoding="utf-8")
+        bench_src = (PUBLIC_ROOT / "run_reproducible_bench.py").read_text(encoding="utf-8")
 
         self.assertIn("Tomás Perez Gorojovsky", readme)
         self.assertIn("Tomás Perez Gorojovsky", notice)
+        self.assertIn("MIT License", lic)
         self.assertIn("be942efb79617ce972eb4f0f7d9ebbc45577f2ca59a1f002cadf2ef745aec454", audit)
+        self.assertNotIn("audited_geo60_ref", bench_src, "No debe existir diccionario fijo audited_geo60_ref")
 
     def test_ast_imports_strictly_self_contained(self) -> None:
         stdlib_names = set(getattr(sys, "stdlib_module_names", set())) | set(sys.builtin_module_names)
@@ -128,6 +136,14 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         forbidden = _decode_forbidden_tokens()
         hits: List[Tuple[str, str]] = []
         for fpath in _iter_public_files():
+            if fpath.suffix == ".npz":
+                with zipfile.ZipFile(fpath, "r") as zf:
+                    for member in zf.namelist():
+                        raw_member = member.lower() + "\n" + zf.read(member).decode("latin-1", errors="ignore").lower()
+                        for tok in forbidden:
+                            if tok.lower() in raw_member:
+                                hits.append((f"{fpath.name}:{member}", tok))
+                continue
             text = fpath.read_text(encoding="utf-8", errors="ignore")
             low = text.lower()
             for tok in forbidden:
@@ -191,19 +207,31 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         self.assertEqual(t2["search_50k"]["dense_int8_1024b_quantized"]["ram_savings_vs_f32"], 4.0)
 
         t3 = res["test_3_public_baselines"]
+        self.assertEqual(t3["catalog_size"], 36)
+        self.assertEqual(t3["signatures_source"], "data/geo60_eval_signatures.npz")
         for rkey in ("scale_extreme", "rot_arbitrary", "hard_negatives"):
             self.assertIn(rkey, t3["regimes"])
-            baselines = t3["regimes"][rkey]["baselines"]
-            self.assertIn("Dense 32x32 int8 (1024 B)", baselines)
-            self.assertIn("Fourier 2D Contour (256 B)", baselines)
-            self.assertIn("PCA-32x32 f32 (4096 B)", baselines)
-            for st in baselines.values():
+            self.assertEqual(t3["regimes"][rkey]["query_count"], 360)
+            methods = t3["regimes"][rkey]["methods"]
+            self.assertIn("Geo60 (Z_240 u8, 1024 B)", methods)
+            self.assertIn("Dense 32x32 int8 (1024 B)", methods)
+            self.assertIn("Fourier 2D Contour (256 B)", methods)
+            self.assertIn("PCA-32x32 f32 (4096 B)", methods)
+            for st in methods.values():
                 self.assertGreaterEqual(st["roc_auc"], 0.0)
                 self.assertLessEqual(st["roc_auc"], 1.0)
+                self.assertLessEqual(st["ci95_low"], st["recall_at_1"])
+                self.assertLessEqual(st["recall_at_1"], st["ci95_high"])
+        hn_subs = t3["regimes"]["hard_negatives"]["sub_regimes"]
+        self.assertIn("star_vs_polygon", hn_subs)
+        self.assertIn("hole_topology", hn_subs)
+        self.assertEqual(hn_subs["hole_topology"]["methods"]["Fourier 2D Contour (256 B)"]["recall_at_1"], 0.0)
+        self.assertGreater(hn_subs["hole_topology"]["methods"]["Geo60 (Z_240 u8, 1024 B)"]["recall_at_1"], 0.70)
 
         t4 = res["test_4_off_grid_angular_stress"]
         self.assertEqual(t4["z240_angular_step_deg"], 1.5)
         self.assertLessEqual(t4["continuous_sweep_36k_max_err_deg"], 0.75)
+        self.assertEqual(t4["combined_stress_query_count"], 360)
         q_angles = t4["key_angle_quantization"]
         self.assertEqual(q_angles["72deg"]["z240_step"], 48)
         self.assertEqual(q_angles["72deg"]["abs_err_deg"], 0.0)
@@ -212,10 +240,17 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         self.assertLessEqual(q_angles["23deg"]["abs_err_deg"], 0.75)
         self.assertEqual(t4["raster_phase_checks"]["star5_c5_72deg_exact_48_steps"]["z240_steps_for_72deg"], 48)
         self.assertGreater(t4["raster_phase_checks"]["star5_c5_72deg_exact_48_steps"]["corr_at_shift_48"], 0.99)
-        self.assertIn("Dense 32x32 int8 (1024 B)", t4["combined_stress_baselines"])
-        for st in t4["combined_stress_baselines"].values():
+        self.assertIn("Geo60 (Z_240 u8, 1024 B)", t4["combined_stress_methods"])
+        self.assertIn("Dense 32x32 int8 (1024 B)", t4["combined_stress_methods"])
+        for st in t4["combined_stress_methods"].values():
             self.assertGreaterEqual(st["roc_auc"], 0.0)
             self.assertLessEqual(st["roc_auc"], 1.0)
+            self.assertLessEqual(st["ci95_low"], st["recall_at_1"])
+            self.assertLessEqual(st["recall_at_1"], st["ci95_high"])
+        probe = t4["morphological_hole_closure_probe"]
+        self.assertEqual([r["kernel_px"] for r in probe], [9, 25, 45, 75])
+        self.assertEqual(probe[0]["geo60_recall_at_1"], 1.0)
+        self.assertLess(probe[-1]["geo60_recall_at_1"], 1.0)
 
 
 if __name__ == "__main__":

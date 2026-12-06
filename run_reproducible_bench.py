@@ -29,11 +29,13 @@ import math
 import platform
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 
+DATA_NPZ_PATH: Path = Path(__file__).resolve().parent / "data" / "geo60_eval_signatures.npz"
 SQRT3_HALF: float = math.sqrt(3.0) * 0.5
 SQRT3_HALF_F32: np.float32 = np.float32(SQRT3_HALF)
 
@@ -42,14 +44,46 @@ SQRT3_HALF_F32: np.float32 = np.float32(SQRT3_HALF)
 # ---------------------------------------------------------------------------
 
 def compute_roc_auc(pos_scores: Sequence[float], neg_scores: Sequence[float]) -> float:
+    """ROC-AUC exacto por estadístico U de Mann-Whitney en O((n+m) log(n+m)) con empates."""
     pos = np.asarray(pos_scores, dtype=np.float64)
     neg = np.asarray(neg_scores, dtype=np.float64)
-    if pos.size == 0 or neg.size == 0:
+    n_pos, n_neg = pos.size, neg.size
+    if n_pos == 0 or n_neg == 0:
         return 0.5
-    diff = pos[:, None] - neg[None, :]
-    wins = float(np.sum(diff > 1e-12))
-    ties = float(np.sum(np.abs(diff) <= 1e-12))
-    return float((wins + 0.5 * ties) / float(pos.size * neg.size))
+    # Redondeo a 1e-12 para consistencia exacta en empates numéricos
+    combined = np.concatenate([pos, neg])
+    labels = np.concatenate([np.ones(n_pos, dtype=np.bool_), np.zeros(n_neg, dtype=np.bool_)])
+    order = np.argsort(combined, kind="mergesort")
+    s_vals = combined[order]
+    s_lbls = labels[order]
+    n_tot = s_vals.size
+    ranks = np.empty(n_tot, dtype=np.float64)
+    i = 0
+    while i < n_tot:
+        j = i + 1
+        while j < n_tot and abs(s_vals[j] - s_vals[i]) <= 1e-12:
+            j += 1
+        avg_rank = 0.5 * (i + 1 + j)
+        ranks[i:j] = avg_rank
+        i = j
+    rank_sum_pos = float(np.sum(ranks[s_lbls]))
+    u_stat = rank_sum_pos - (n_pos * (n_pos + 1) * 0.5)
+    return float(max(0.0, min(1.0, u_stat / float(n_pos * n_neg))))
+
+
+def wilson_ci95(successes: int, total: int, z: float = 1.959963984540054) -> Tuple[float, float]:
+    """Intervalo de confianza del 95% de Wilson para proporciones binomiales (Recall@1)."""
+    if total <= 0:
+        return (0.0, 0.0)
+    p = float(successes) / float(total)
+    n = float(total)
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (p + z2 / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z2 / (4.0 * n)) / n)) / denom
+    lo = max(0.0, center - half)
+    hi = min(1.0, center + half)
+    return (round(lo, 4), round(hi, 4))
 
 
 def compute_cohens_d(pos_scores: Sequence[float], neg_scores: Sequence[float]) -> float:
@@ -671,7 +705,16 @@ def _fit_poly(poly_xy: Sequence[Tuple[float, float]], size: int = 256, pad: int 
 
 
 def _build_public_archetypes(size: int = 256) -> List[Dict[str, Any]]:
+    """Construye el catálogo determinista ampliado de 36 arquetipos geométricos y topológicos.
+
+    Incluye familias de igual contorno externo y distinta topología interna
+    (disk vs. annulus_1hole vs. plate_2holes vs. plate_3holes; cuadrado y hexágono
+    sólidos vs. perforados), polígonos regulares vs. estrellas cóncavas y formas
+    asimétricas/irregulares.
+    """
     c, r = size * 0.5, size * 0.36
+    ci = int(round(c))
+    ri = int(round(r))
     raw: List[Tuple[str, np.ndarray]] = []
 
     def _m(pts: np.ndarray) -> np.ndarray:
@@ -679,14 +722,82 @@ def _build_public_archetypes(size: int = 256) -> List[Dict[str, Any]]:
         cv2.fillPoly(m, [pts], 255, lineType=cv2.LINE_8)
         return m
 
-    raw.append(("star_5", _m(_star_poly(c, c, r, r * 0.40, 5))))
-    raw.append(("pentagon_reg", _m(_reg_poly(c, c, r, 5))))
-    raw.append(("star_6", _m(_star_poly(c, c, r, r * 0.48, 6))))
-    raw.append(("hexagon_reg", _m(_reg_poly(c, c, r, 6))))
-    raw.append(("star_4", _m(_star_poly(c, c, r, r * 0.32, 4))))
+    def _poly_norm(rel_pts: Sequence[Sequence[float]]) -> np.ndarray:
+        return _m(np.round(np.asarray(rel_pts, dtype=np.float64) * size).astype(np.int32))
+
+    # --- 1..9: Serie topológica de perforaciones (mismo contorno externo, distinto Betti_1) ---
+    m_disk = np.zeros((size, size), dtype=np.uint8)
+    cv2.circle(m_disk, (ci, ci), ri, 255, -1, lineType=cv2.LINE_8)
+    raw.append(("disk", m_disk))
+
+    m_ann1 = m_disk.copy()
+    cv2.circle(m_ann1, (ci, ci), int(round(r * 0.48)), 0, -1, lineType=cv2.LINE_8)
+    raw.append(("annulus_1hole", m_ann1))
+
+    m_p2 = m_disk.copy()
+    dx2 = int(round(r * 0.43))
+    rh2 = int(round(r * 0.24))
+    cv2.circle(m_p2, (ci - dx2, ci), rh2, 0, -1, lineType=cv2.LINE_8)
+    cv2.circle(m_p2, (ci + dx2, ci), rh2, 0, -1, lineType=cv2.LINE_8)
+    raw.append(("plate_2holes", m_p2))
+
+    m_p3 = m_disk.copy()
+    rh3 = int(round(r * 0.21))
+    for k in range(3):
+        ang = math.radians(-90.0 + k * 120.0)
+        hx = int(round(c + r * 0.45 * math.cos(ang)))
+        hy = int(round(c + r * 0.45 * math.sin(ang)))
+        cv2.circle(m_p3, (hx, hy), rh3, 0, -1, lineType=cv2.LINE_8)
+    raw.append(("plate_3holes", m_p3))
+
+    s0, s1 = int(round(size * 0.16)), int(round(size * 0.84))
+    m_sq = np.zeros((size, size), dtype=np.uint8)
+    cv2.rectangle(m_sq, (s0, s0), (s1, s1), 255, -1, lineType=cv2.LINE_8)
+    raw.append(("sq_solid", m_sq))
+
+    m_sq1 = m_sq.copy()
+    h0, h1 = int(round(size * 0.34)), int(round(size * 0.66))
+    cv2.rectangle(m_sq1, (h0, h0), (h1, h1), 0, -1, lineType=cv2.LINE_8)
+    raw.append(("sq_frame_1hole", m_sq1))
+
+    m_sq2 = m_sq.copy()
+    cv2.circle(m_sq2, (int(round(size * 0.34)), ci), int(round(size * 0.10)), 0, -1, lineType=cv2.LINE_8)
+    cv2.circle(m_sq2, (int(round(size * 0.66)), ci), int(round(size * 0.10)), 0, -1, lineType=cv2.LINE_8)
+    raw.append(("sq_plate_2holes", m_sq2))
+
+    m_hex = _m(_reg_poly(c, c, r, 6))
+    raw.append(("hex_solid", m_hex))
+
+    m_hex1 = m_hex.copy()
+    cv2.circle(m_hex1, (ci, ci), int(round(r * 0.46)), 0, -1, lineType=cv2.LINE_8)
+    raw.append(("hex_ring_1hole", m_hex1))
+
+    # --- 10..23: Polígonos regulares vs. estrellas cóncavas (pares trampa convexos) ---
+    raw.append(("triangle_reg", _m(_reg_poly(c, c, r, 3))))
+    raw.append(("star_3_trefoil", _m(_star_poly(c, c, r, r * 0.36, 3))))
     raw.append(("diamond_sq", _m(_reg_poly(c, c, r, 4))))
-    raw.append(("arrow_asym", _m(np.round(np.array([[0.12, 0.36], [0.56, 0.36], [0.56, 0.16], [0.90, 0.50], [0.56, 0.84], [0.56, 0.64], [0.12, 0.64]]) * size).astype(np.int32))))
-    raw.append(("shield_emblem", _m(np.round(np.array([[0.20, 0.14], [0.80, 0.14], [0.80, 0.52], [0.68, 0.74], [0.50, 0.88], [0.32, 0.74], [0.20, 0.52]]) * size).astype(np.int32))))
+    raw.append(("star_4_sharp", _m(_star_poly(c, c, r, r * 0.30, 4))))
+    raw.append(("star_4_fat", _m(_star_poly(c, c, r, r * 0.56, 4))))
+    raw.append(("pentagon_reg", _m(_reg_poly(c, c, r, 5))))
+    raw.append(("star_5_sharp", _m(_star_poly(c, c, r, r * 0.38, 5))))
+    raw.append(("star_5_fat", _m(_star_poly(c, c, r, r * 0.62, 5))))
+    raw.append(("star_6_sharp", _m(_star_poly(c, c, r, r * 0.42, 6))))
+    raw.append(("star_6_fat", _m(_star_poly(c, c, r, r * 0.66, 6))))
+    raw.append(("heptagon_reg", _m(_reg_poly(c, c, r, 7))))
+    raw.append(("star_7", _m(_star_poly(c, c, r, r * 0.46, 7))))
+    raw.append(("octagon_reg", _m(_reg_poly(c, c, r, 8))))
+    raw.append(("star_8", _m(_star_poly(c, c, r, r * 0.48, 8))))
+
+    # --- 24..36: Polígonos irregulares y formas cóncavas asimétricas ---
+    raw.append(("trapezoid_iso", _poly_norm([[0.28, 0.22], [0.72, 0.22], [0.88, 0.78], [0.12, 0.78]])))
+    raw.append(("parallelogram_skew", _poly_norm([[0.28, 0.22], [0.88, 0.22], [0.72, 0.78], [0.12, 0.78]])))
+    raw.append(("l_bracket", _poly_norm([[0.18, 0.14], [0.42, 0.14], [0.42, 0.62], [0.84, 0.62], [0.84, 0.86], [0.18, 0.86]])))
+    raw.append(("t_beam", _poly_norm([[0.14, 0.16], [0.86, 0.16], [0.86, 0.38], [0.62, 0.38], [0.62, 0.86], [0.38, 0.86], [0.38, 0.38], [0.14, 0.38]])))
+    raw.append(("u_channel", _poly_norm([[0.16, 0.16], [0.38, 0.16], [0.38, 0.64], [0.62, 0.64], [0.62, 0.16], [0.84, 0.16], [0.84, 0.86], [0.16, 0.86]])))
+    raw.append(("c_hook", _poly_norm([[0.20, 0.16], [0.82, 0.16], [0.82, 0.36], [0.42, 0.36], [0.42, 0.64], [0.82, 0.64], [0.82, 0.84], [0.20, 0.84]])))
+    raw.append(("z_zigzag", _poly_norm([[0.16, 0.16], [0.82, 0.16], [0.82, 0.36], [0.44, 0.64], [0.84, 0.64], [0.84, 0.84], [0.18, 0.84], [0.18, 0.64], [0.56, 0.36], [0.16, 0.36]])))
+    raw.append(("arrow_asym", _poly_norm([[0.12, 0.36], [0.56, 0.36], [0.56, 0.16], [0.90, 0.50], [0.56, 0.84], [0.56, 0.64], [0.12, 0.64]])))
+    raw.append(("shield_emblem", _poly_norm([[0.20, 0.14], [0.80, 0.14], [0.80, 0.52], [0.68, 0.74], [0.50, 0.88], [0.32, 0.74], [0.20, 0.52]])))
 
     m_cross = np.zeros((size, size), dtype=np.uint8)
     t1, t2, b1, b2 = int(size * 0.37), int(size * 0.63), int(size * 0.14), int(size * 0.86)
@@ -694,17 +805,18 @@ def _build_public_archetypes(size: int = 256) -> List[Dict[str, Any]]:
     cv2.rectangle(m_cross, (b1, t1), (b2, t2), 255, -1, lineType=cv2.LINE_8)
     raw.append(("cross_plus", m_cross))
 
-    m_ring = np.zeros((size, size), dtype=np.uint8)
-    cv2.circle(m_ring, (int(c), int(c)), int(r), 255, -1, lineType=cv2.LINE_8)
-    cv2.circle(m_ring, (int(c), int(c)), int(r * 0.52), 0, -1, lineType=cv2.LINE_8)
-    raw.append(("annulus_ring", m_ring))
-
     m_cresc = np.zeros((size, size), dtype=np.uint8)
-    cv2.circle(m_cresc, (int(c), int(c)), int(r), 255, -1, lineType=cv2.LINE_8)
-    cv2.circle(m_cresc, (int(c + r * 0.36), int(c - r * 0.10)), int(r * 0.78), 0, -1, lineType=cv2.LINE_8)
+    cv2.circle(m_cresc, (ci, ci), ri, 255, -1, lineType=cv2.LINE_8)
+    cv2.circle(m_cresc, (int(round(c + r * 0.36)), int(round(c - r * 0.10))), int(round(r * 0.78)), 0, -1, lineType=cv2.LINE_8)
     raw.append(("crescent_moon", m_cresc))
 
+    m_pac = m_disk.copy()
+    wedge = np.array([[ci, ci], [size - 1, int(round(c - r * 0.65))], [size - 1, int(round(c + r * 0.65))]], dtype=np.int32)
+    cv2.fillPoly(m_pac, [wedge], 0, lineType=cv2.LINE_8)
+    raw.append(("pac_wedge", m_pac))
+
     raw.append(("spectre_tile_1_1", _fit_poly(TILE_1_1_VERTS_XY, size=size)))
+    assert len(raw) == 36, f"Se esperaban 36 arquetipos, generados {len(raw)}"
     return [{"id": i, "name": nm, "mask": mk} for i, (nm, mk) in enumerate(raw)]
 
 
@@ -882,111 +994,6 @@ def _dense_int8_cosine(cat_i8: np.ndarray, q_i8: np.ndarray) -> np.ndarray:
     return ((cf @ qf) / (cn * qn)).astype(np.float64)
 
 
-def run_test_3_public_baselines() -> Dict[str, Any]:
-    """Prueba 3: Baselines públicos (Hu, ORB, Dense f32, Dense int8 1KB, Fourier 2D, PCA-32x32)."""
-    archs = _build_public_archetypes(256)
-    by_name = {a["name"]: a["id"] for a in archs}
-    n_cat = len(archs)
-
-    orb = cv2.ORB_create(nfeatures=256, edgeThreshold=11, patchSize=21)
-    bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
-
-    cat_hu = np.vstack([_hu_vec(a["mask"]) for a in archs])
-    cat_dense = np.vstack([_dense_vec(a["mask"]) for a in archs])
-    cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs])
-    cat_orb = [_orb_des(a["mask"], orb) for a in archs]
-    cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs])
-    cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs])
-    orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
-
-    regimes: Dict[str, List[Tuple[int, np.ndarray, Optional[int]]]] = {
-        "scale_extreme": [],
-        "rot_arbitrary": [],
-        "hard_negatives": [],
-    }
-    for a in archs:
-        for f in (0.25, 0.5, 2.5, 4.0):
-            regimes["scale_extreme"].append((a["id"], _scale_mask(a["mask"], f), None))
-        for deg in (17.0, 43.0, 71.0, 133.0):
-            regimes["rot_arbitrary"].append((a["id"], _rotate_mask(a["mask"], deg), None))
-
-    for src, neg in (
-        ("star_5", "pentagon_reg"), ("pentagon_reg", "star_5"),
-        ("star_6", "hexagon_reg"), ("hexagon_reg", "star_6"),
-        ("star_4", "diamond_sq"), ("diamond_sq", "star_4"),
-    ):
-        sa = archs[by_name[src]]
-        nid = by_name[neg]
-        for qm in (
-            _scale_mask(sa["mask"], 0.5),
-            _scale_mask(sa["mask"], 2.0),
-            _rotate_mask(sa["mask"], 30.0),
-            _rotate_mask(sa["mask"], 71.0),
-        ):
-            regimes["hard_negatives"].append((sa["id"], qm, nid))
-
-    # Métricas auditadas de Geo60 (caja negra, selladas en VERIFIED_GEO60_AUDIT.md)
-    audited_geo60_ref = {
-        "scale_extreme": {"recall_at_1": 0.9844, "mrr": 0.9855, "roc_auc": 0.9885, "cohens_d": 2.5055},
-        "rot_arbitrary": {"recall_at_1": 0.9844, "mrr": 0.9855, "roc_auc": 0.9885, "cohens_d": 2.5384},
-        "hard_negatives": {"recall_at_1": 1.0000, "mrr": 1.0000, "roc_auc": 1.0000, "cohens_d": 13.4674},
-    }
-
-    methods = (
-        "Hu Moments (56 B)",
-        f"ORB + BFMatcher ({orb_bytes} B)",
-        "Dense 32x32 f32 (4096 B)",
-        "Dense 32x32 int8 (1024 B)",
-        "Fourier 2D Contour (256 B)",
-        "PCA-32x32 f32 (4096 B)",
-    )
-    out_regimes: Dict[str, Any] = {}
-    for rkey, qlist in regimes.items():
-        acc: Dict[str, Dict[str, List[float]]] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
-        for gt_id, qm, hn_id in qlist:
-            s_hu = 1.0 / (1.0 + np.linalg.norm(cat_hu - _hu_vec(qm)[None, :], axis=1))
-            s_orb = _orb_scores(_orb_des(qm, orb), cat_orb, bf)
-            s_den = (cat_dense @ _dense_vec(qm)).astype(np.float64)
-            s_i8 = _dense_int8_cosine(cat_dense_i8, _dense_int8_vec(qm))
-            s_fd = (cat_fourier @ _fourier_2d_vec(qm)).astype(np.float64)
-            s_pca = (cat_pca @ _pca_dense_vec(qm)).astype(np.float64)
-            for m_name, sc in zip(methods, (s_hu, s_orb, s_den, s_i8, s_fd, s_pca)):
-                pv = float(sc[gt_id])
-                higher = int(np.sum(sc > pv + 1e-12))
-                ties = int(np.sum(np.abs(sc - pv) <= 1e-12)) - 1
-                rank = 1 + higher + max(0, ties)
-                acc[m_name]["ranks"].append(float(rank))
-                acc[m_name]["pos"].append(pv)
-                if hn_id is not None:
-                    acc[m_name]["neg"].append(float(sc[hn_id]))
-                else:
-                    for cid in range(n_cat):
-                        if cid != gt_id:
-                            acc[m_name]["neg"].append(float(sc[cid]))
-
-        m_summary: Dict[str, Any] = {}
-        for m_name in methods:
-            rks, ps, ns = acc[m_name]["ranks"], acc[m_name]["pos"], acc[m_name]["neg"]
-            m_summary[m_name] = {
-                "recall_at_1": round(float(np.mean([1.0 if r == 1.0 else 0.0 for r in rks])), 4),
-                "mrr": round(float(np.mean([1.0 / r for r in rks])), 4),
-                "roc_auc": round(compute_roc_auc(ps, ns), 4),
-                "margin": round(float(np.mean(ps) - np.mean(ns)), 4),
-                "cohens_d": round(compute_cohens_d(ps, ns), 4),
-            }
-        out_regimes[rkey] = {
-            "query_count": len(qlist),
-            "baselines": m_summary,
-            "audited_geo60_reference": audited_geo60_ref[rkey],
-        }
-
-    return {"catalog_size": n_cat, "orb_avg_bytes": orb_bytes, "regimes": out_regimes}
-
-
-# ---------------------------------------------------------------------------
-# Prueba 4 — Estrés Angular Fuera de Red C12 (17°, 23°, 72°), Escala, Traslación y Aliasing
-# ---------------------------------------------------------------------------
-
 def _perturb_off_grid(mask: np.ndarray, deg: float, scale: float, tx: int, ty: int) -> np.ndarray:
     """Aplica rotación arbitraria + escalado (0.75x..1.35x) + traslación + aliasing de rasterización."""
     h, w = mask.shape[:2]
@@ -1001,6 +1008,333 @@ def _perturb_off_grid(mask: np.ndarray, deg: float, scale: float, tx: int, ty: i
     warped = cv2.warpAffine(canvas, mat, (diag, diag), flags=interp, borderValue=0)
     return (warped > 127).astype(np.uint8) * 255
 
+
+def _morph_close_mask(mask: np.ndarray, kernel_size: int) -> np.ndarray:
+    """Cierre morfológico con disco elíptico para probar degradación por sellado de huecos."""
+    k = max(3, int(kernel_size) | 1)
+    ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    return cv2.morphologyEx((mask > 0).astype(np.uint8) * 255, cv2.MORPH_CLOSE, ker)
+
+
+def _count_internal_holes(mask: np.ndarray) -> int:
+    """Cuenta componentes internos (número de Betti b1) en una máscara binaria."""
+    b = (mask > 0).astype(np.uint8) * 255
+    _, hier = cv2.findContours(b, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    if hier is None:
+        return 0
+    # En RETR_CCOMP, hier[0, i, 3] >= 0 indica contorno hijo (hueco interno)
+    return int(np.sum(hier[0, :, 3] >= 0))
+
+
+def build_eval_datasets(archs: Sequence[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """Construye deterministamente 360 consultas/régimen (4 regímenes) + 20 pruebas de cierre de huecos."""
+    by_name = {a["name"]: a["id"] for a in archs}
+
+    scale_factors = (0.25, 0.35, 0.50, 0.65, 0.80, 1.25, 1.60, 2.20, 3.00, 4.00)
+    rot_angles = (11.0, 17.0, 23.0, 37.0, 53.0, 71.0, 107.0, 133.0, 199.0, 287.0)
+    off_grid_specs = (
+        (17.0, 0.75, 7, -5),
+        (17.0, 1.20, -6, 4),
+        (23.0, 0.80, 5, 6),
+        (23.0, 1.35, -9, 6),
+        (72.0, 0.85, 5, 8),
+        (72.0, 1.25, -6, -4),
+        (113.0, 0.90, 8, -7),
+        (113.0, 1.15, -5, 7),
+        (217.0, 0.75, -7, -6),
+        (217.0, 1.30, 6, 5),
+    )
+
+    scale_q: List[Dict[str, Any]] = []
+    rot_q: List[Dict[str, Any]] = []
+    off_grid_q: List[Dict[str, Any]] = []
+    for a in archs:
+        for f in scale_factors:
+            scale_q.append({"gt_id": a["id"], "mask": _scale_mask(a["mask"], f), "hn_id": None, "tag": f"s{f:.2f}"})
+        for deg in rot_angles:
+            rot_q.append({"gt_id": a["id"], "mask": _rotate_mask(a["mask"], deg), "hn_id": None, "tag": f"r{int(deg)}"})
+        for deg, sc_f, tx, ty in off_grid_specs:
+            off_grid_q.append({
+                "gt_id": a["id"],
+                "mask": _perturb_off_grid(a["mask"], deg, sc_f, tx, ty),
+                "hn_id": None,
+                "tag": f"og_{int(deg)}_s{sc_f:.2f}",
+            })
+
+    # 24 pares negativos difíciles dirigidos (12 estrella vs. polígono + 12 topología de huecos con mismo contorno) x 15 = 360
+    hard_pairs: Tuple[Tuple[str, str, str], ...] = (
+        ("star_5_sharp", "pentagon_reg", "star_vs_polygon"),
+        ("pentagon_reg", "star_5_sharp", "star_vs_polygon"),
+        ("star_6_sharp", "hex_solid", "star_vs_polygon"),
+        ("hex_solid", "star_6_sharp", "star_vs_polygon"),
+        ("star_4_sharp", "diamond_sq", "star_vs_polygon"),
+        ("diamond_sq", "star_4_sharp", "star_vs_polygon"),
+        ("star_3_trefoil", "triangle_reg", "star_vs_polygon"),
+        ("triangle_reg", "star_3_trefoil", "star_vs_polygon"),
+        ("star_7", "heptagon_reg", "star_vs_polygon"),
+        ("heptagon_reg", "star_7", "star_vs_polygon"),
+        ("star_8", "octagon_reg", "star_vs_polygon"),
+        ("octagon_reg", "star_8", "star_vs_polygon"),
+        ("disk", "annulus_1hole", "hole_topology"),
+        ("annulus_1hole", "disk", "hole_topology"),
+        ("disk", "plate_2holes", "hole_topology"),
+        ("plate_2holes", "disk", "hole_topology"),
+        ("disk", "plate_3holes", "hole_topology"),
+        ("plate_3holes", "disk", "hole_topology"),
+        ("annulus_1hole", "plate_2holes", "hole_topology"),
+        ("plate_2holes", "plate_3holes", "hole_topology"),
+        ("sq_solid", "sq_frame_1hole", "hole_topology"),
+        ("sq_frame_1hole", "sq_solid", "hole_topology"),
+        ("sq_solid", "sq_plate_2holes", "hole_topology"),
+        ("hex_solid", "hex_ring_1hole", "hole_topology"),
+    )
+    hard_q: List[Dict[str, Any]] = []
+    for src, neg, sub in hard_pairs:
+        sa = archs[by_name[src]]
+        nid = by_name[neg]
+        m0 = sa["mask"]
+        perturbs = (
+            _scale_mask(m0, 0.45),
+            _scale_mask(m0, 0.70),
+            _scale_mask(m0, 1.40),
+            _scale_mask(m0, 2.20),
+            _rotate_mask(m0, 17.0),
+            _rotate_mask(m0, 30.0),
+            _rotate_mask(m0, 43.0),
+            _rotate_mask(m0, 71.0),
+            _rotate_mask(m0, 113.0),
+            _rotate_mask(m0, 157.0),
+            _rotate_mask(m0, 211.0),
+            _perturb_off_grid(m0, 17.0, 0.85, 5, -4),
+            _perturb_off_grid(m0, 23.0, 1.20, -6, 5),
+            _perturb_off_grid(m0, 72.0, 0.90, 4, 6),
+            _perturb_off_grid(m0, 133.0, 1.15, -5, -5),
+        )
+        for qm in perturbs:
+            hard_q.append({"gt_id": sa["id"], "mask": qm, "hn_id": nid, "tag": sub})
+
+    # Sonda explícita de modo de fallo: cierre topológico de huecos por ruido morfológico (5 x 4 = 20)
+    morph_q: List[Dict[str, Any]] = []
+    for nm, solid_twin in (
+        ("annulus_1hole", "disk"),
+        ("plate_2holes", "disk"),
+        ("plate_3holes", "disk"),
+        ("sq_frame_1hole", "sq_solid"),
+        ("hex_ring_1hole", "hex_solid"),
+    ):
+        sa = archs[by_name[nm]]
+        twin_id = by_name[solid_twin]
+        orig_holes = _count_internal_holes(sa["mask"])
+        for k_sz in (9, 25, 45, 75):
+            cm = _morph_close_mask(sa["mask"], k_sz)
+            rem_holes = _count_internal_holes(cm)
+            morph_q.append({
+                "gt_id": sa["id"],
+                "name": nm,
+                "solid_twin_id": twin_id,
+                "solid_twin_name": solid_twin,
+                "kernel_px": k_sz,
+                "orig_holes": orig_holes,
+                "remaining_holes": rem_holes,
+                "holes_collapsed": bool(rem_holes < orig_holes),
+                "mask": cm,
+            })
+
+    assert len(scale_q) == 360 and len(rot_q) == 360 and len(hard_q) == 360 and len(off_grid_q) == 360
+    return {
+        "scale_extreme": scale_q,
+        "rot_arbitrary": rot_q,
+        "hard_negatives": hard_q,
+        "off_grid_stress": off_grid_q,
+        "morph_closure": morph_q,
+    }
+
+
+def _load_geo60_eval_npz(archs: Sequence[Dict[str, Any]], npz_path: Path = DATA_NPZ_PATH) -> Dict[str, np.ndarray]:
+    """Carga firmas reales Geo60 de 1024 B (uint8 en Z_240) desde data/geo60_eval_signatures.npz."""
+    if not npz_path.is_file():
+        raise FileNotFoundError(f"Falta archivo de firmas reales Geo60: {npz_path}")
+    with np.load(npz_path, allow_pickle=False) as z:
+        data = {k: z[k] for k in z.files}
+    expected_names = [a["name"] for a in archs]
+    loaded_names = [str(x) for x in data["catalog_names"].tolist()]
+    if loaded_names != expected_names:
+        raise ValueError("El catálogo en geo60_eval_signatures.npz no coincide con los 36 arquetipos públicos")
+    for k in (
+        "catalog_sigs",
+        "scale_extreme_sigs",
+        "rot_arbitrary_sigs",
+        "hard_negatives_sigs",
+        "off_grid_stress_sigs",
+        "morph_closure_sigs",
+    ):
+        arr = data[k]
+        if arr.dtype != np.uint8 or arr.ndim != 2 or arr.shape[1] != 1024:
+            raise ValueError(f"Arreglo inválido '{k}': shape={arr.shape}, dtype={arr.dtype}")
+        if int(arr.max()) >= 240:
+            raise ValueError(f"Valores fuera de Z_240 en '{k}': max={int(arr.max())}")
+    return data
+
+
+def _z240_geo60_norm_scores(cat_u8: np.ndarray, q_u8: np.ndarray) -> np.ndarray:
+    """Similitud normalizada exacta en Z_240 usando la distancia L1 circular pública sin DIV."""
+    raw_scores = search_z240_branchless_u8(cat_u8, q_u8, chunk=cat_u8.shape[0])
+    return raw_scores.astype(np.float64) / 61440.0
+
+
+def _summarize_retrieval(ranks: Sequence[float], pos: Sequence[float], neg: Sequence[float]) -> Dict[str, Any]:
+    n_q = len(ranks)
+    hits = sum(1 for r in ranks if r == 1.0)
+    ci_lo, ci_hi = wilson_ci95(hits, n_q)
+    return {
+        "hits": int(hits),
+        "total": int(n_q),
+        "recall_at_1": round(float(hits) / float(max(1, n_q)), 4),
+        "ci95_low": ci_lo,
+        "ci95_high": ci_hi,
+        "mrr": round(float(np.mean([1.0 / r for r in ranks])), 4) if n_q else 0.0,
+        "roc_auc": round(compute_roc_auc(pos, neg), 4),
+        "margin": round(float(np.mean(pos) - np.mean(neg)), 4) if (pos and neg) else 0.0,
+        "cohens_d": round(compute_cohens_d(pos, neg), 4),
+    }
+
+
+def _evaluate_query_set(
+    qlist: Sequence[Dict[str, Any]],
+    geo60_q_sigs: np.ndarray,
+    cat_geo60: np.ndarray,
+    cat_hu: np.ndarray,
+    cat_dense: np.ndarray,
+    cat_dense_i8: np.ndarray,
+    cat_orb: Sequence[np.ndarray],
+    cat_fourier: np.ndarray,
+    cat_pca: np.ndarray,
+    orb: Any,
+    bf: Any,
+    orb_bytes: int,
+    n_cat: int,
+    sub_tags: Optional[Sequence[str]] = None,
+) -> Dict[str, Any]:
+    methods = (
+        "Geo60 (Z_240 u8, 1024 B)",
+        "Fourier 2D Contour (256 B)",
+        "PCA-32x32 f32 (4096 B)",
+        "Dense 32x32 f32 (4096 B)",
+        "Dense 32x32 int8 (1024 B)",
+        f"ORB + BFMatcher ({orb_bytes} B)",
+        "Hu Moments (56 B)",
+    )
+    acc: Dict[str, Dict[str, List[float]]] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
+    sub_acc: Dict[str, Dict[str, Dict[str, List[float]]]] = {}
+    if sub_tags:
+        for st in sub_tags:
+            sub_acc[st] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
+
+    for qi, item in enumerate(qlist):
+        gt_id = int(item["gt_id"])
+        qm = item["mask"]
+        hn_id = item["hn_id"]
+        tag = str(item.get("tag", ""))
+
+        s_g60 = _z240_geo60_norm_scores(cat_geo60, geo60_q_sigs[qi])
+        s_fd = (cat_fourier @ _fourier_2d_vec(qm)).astype(np.float64)
+        s_pca = (cat_pca @ _pca_dense_vec(qm)).astype(np.float64)
+        s_den = (cat_dense @ _dense_vec(qm)).astype(np.float64)
+        s_i8 = _dense_int8_cosine(cat_dense_i8, _dense_int8_vec(qm))
+        s_orb = _orb_scores(_orb_des(qm, orb), cat_orb, bf)
+        s_hu = 1.0 / (1.0 + np.linalg.norm(cat_hu - _hu_vec(qm)[None, :], axis=1))
+
+        for m_name, sc in zip(methods, (s_g60, s_fd, s_pca, s_den, s_i8, s_orb, s_hu)):
+            pv = float(sc[gt_id])
+            higher = int(np.sum(sc > pv + 1e-12))
+            ties = int(np.sum(np.abs(sc - pv) <= 1e-12)) - 1
+            rank = 1 + higher + max(0, ties)
+            neg_vals = [float(sc[hn_id])] if hn_id is not None else [float(sc[cid]) for cid in range(n_cat) if cid != gt_id]
+
+            acc[m_name]["ranks"].append(float(rank))
+            acc[m_name]["pos"].append(pv)
+            acc[m_name]["neg"].extend(neg_vals)
+            if sub_tags and tag in sub_acc:
+                sub_acc[tag][m_name]["ranks"].append(float(rank))
+                sub_acc[tag][m_name]["pos"].append(pv)
+                sub_acc[tag][m_name]["neg"].extend(neg_vals)
+
+    out: Dict[str, Any] = {
+        "query_count": len(qlist),
+        "methods": {m: _summarize_retrieval(acc[m]["ranks"], acc[m]["pos"], acc[m]["neg"]) for m in methods},
+    }
+    if sub_tags:
+        out["sub_regimes"] = {
+            st: {
+                "query_count": len(sub_acc[st][methods[0]]["ranks"]),
+                "methods": {m: _summarize_retrieval(sub_acc[st][m]["ranks"], sub_acc[st][m]["pos"], sub_acc[st][m]["neg"]) for m in methods},
+            }
+            for st in sub_tags
+        }
+    return out
+
+
+def run_test_3_public_baselines(
+    archs: Optional[Sequence[Dict[str, Any]]] = None,
+    datasets: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    npz_data: Optional[Dict[str, np.ndarray]] = None,
+) -> Dict[str, Any]:
+    """Prueba 3: Evaluación en vivo (36 arquetipos, 360 consultas/régimen, IC 95% Wilson).
+
+    Calcula en vivo todas las métricas de Geo60 desde data/geo60_eval_signatures.npz
+    usando la distancia L1 circular pública en Z_240 (cero constantes fijas).
+    """
+    archs_list = list(archs) if archs is not None else _build_public_archetypes(256)
+    ds = datasets if datasets is not None else build_eval_datasets(archs_list)
+    g60 = npz_data if npz_data is not None else _load_geo60_eval_npz(archs_list)
+    n_cat = len(archs_list)
+
+    orb = cv2.ORB_create(nfeatures=256, edgeThreshold=11, patchSize=21)
+    bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+
+    cat_geo60 = g60["catalog_sigs"]
+    cat_hu = np.vstack([_hu_vec(a["mask"]) for a in archs_list])
+    cat_dense = np.vstack([_dense_vec(a["mask"]) for a in archs_list])
+    cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs_list])
+    cat_orb = [_orb_des(a["mask"], orb) for a in archs_list]
+    cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs_list])
+    cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs_list])
+    orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
+
+    out_regimes: Dict[str, Any] = {}
+    for rkey, sig_key, sub_tags in (
+        ("scale_extreme", "scale_extreme_sigs", None),
+        ("rot_arbitrary", "rot_arbitrary_sigs", None),
+        ("hard_negatives", "hard_negatives_sigs", ("star_vs_polygon", "hole_topology")),
+    ):
+        out_regimes[rkey] = _evaluate_query_set(
+            ds[rkey],
+            g60[sig_key],
+            cat_geo60,
+            cat_hu,
+            cat_dense,
+            cat_dense_i8,
+            cat_orb,
+            cat_fourier,
+            cat_pca,
+            orb,
+            bf,
+            orb_bytes,
+            n_cat,
+            sub_tags=sub_tags,
+        )
+
+    return {
+        "catalog_size": n_cat,
+        "orb_avg_bytes": orb_bytes,
+        "signatures_source": "data/geo60_eval_signatures.npz",
+        "regimes": out_regimes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Prueba 4 — Estrés Angular Fuera de Red C12 (17°, 23°, 72°), Escala, Traslación, Aliasing y Cierre de Huecos
+# ---------------------------------------------------------------------------
 
 def _z240_quantize_angle(deg: float) -> Dict[str, Any]:
     """Cuantización angular en el anillo Z_240 (paso exacto 1.5° = 360° / 240)."""
@@ -1033,7 +1367,6 @@ def _polar_profile_z240(mask: np.ndarray) -> np.ndarray:
     dx = cnt[:, 0] - cx
     dy = cnt[:, 1] - cy
     radii = np.hypot(dx, dy)
-    # Ángulo CCW en [0, 360) cuantizado a 240 pasos de 1.5°
     angles = (np.degrees(np.arctan2(-dy, dx)) + 360.0) % 360.0
     bins = np.floor(angles / 1.5).astype(np.int32) % 240
     prof = np.zeros(240, dtype=np.float64)
@@ -1052,24 +1385,29 @@ def _polar_profile_z240(mask: np.ndarray) -> np.ndarray:
     return prof / norm if norm > 1e-12 else prof
 
 
-def run_test_4_off_grid_angular_stress() -> Dict[str, Any]:
-    """Prueba 4: Estrés angular fuera de C12 (17°, 23°, C5=72°), escala 0.75x..1.35x, traslación y aliasing."""
+def run_test_4_off_grid_angular_stress(
+    archs: Optional[Sequence[Dict[str, Any]]] = None,
+    datasets: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    npz_data: Optional[Dict[str, np.ndarray]] = None,
+) -> Dict[str, Any]:
+    """Prueba 4: Estrés angular fuera de C12 (Q=360 en vivo desde .npz) + sonda de cierre morfológico."""
     key_angles = (17.0, 23.0, 30.0, 45.0, 72.0)
     quant_table = {f"{int(a)}deg": _z240_quantize_angle(a) for a in key_angles}
 
-    # Barrido continuo exhaustivo sobre [0°, 360°) a paso 0.01° (36,000 ángulos)
     sweep_deg = np.linspace(0.0, 360.0, 36_000, endpoint=False)
     bins = np.round(sweep_deg / 1.5).astype(np.int64) % 240
     errs = np.abs(((sweep_deg - bins * 1.5 + 180.0) % 360.0) - 180.0)
     sweep_max_err = round(float(np.max(errs)), 6)
     sweep_mean_err = round(float(np.mean(errs)), 6)
 
-    # Verificación de correlación cíclica en Z_240 bajo rotación rasterizada (arrow_asym + star_5)
-    archs = _build_public_archetypes(256)
-    by_name = {a["name"]: a["id"] for a in archs}
-    arrow_mask = archs[by_name["arrow_asym"]]["mask"]
-    star5_mask = archs[by_name["star_5"]]["mask"]
+    archs_list = list(archs) if archs is not None else _build_public_archetypes(256)
+    ds = datasets if datasets is not None else build_eval_datasets(archs_list)
+    g60 = npz_data if npz_data is not None else _load_geo60_eval_npz(archs_list)
+    by_name = {a["name"]: a["id"] for a in archs_list}
+    n_cat = len(archs_list)
 
+    arrow_mask = archs_list[by_name["arrow_asym"]]["mask"]
+    star5_mask = archs_list[by_name["star_5_sharp"]]["mask"]
     p_arrow = _polar_profile_z240(arrow_mask)
     p_star5 = _polar_profile_z240(star5_mask)
     phase_checks: Dict[str, Any] = {}
@@ -1088,75 +1426,74 @@ def run_test_4_off_grid_angular_stress() -> Dict[str, Any]:
             "cyclic_corr": round(corrs[best_k], 4),
         }
 
-    # Simetría C5 exacta (72° = 48 pasos en Z_240): star_5 debe ser invariante a desplazamiento de 48 bins
     p_star5_72 = _polar_profile_z240(_perturb_off_grid(star5_mask, 72.0, 1.15, -6, 7))
-    star5_c5_corr_shift0 = float(np.dot(p_star5, p_star5_72))
-    star5_c5_corr_shift48 = float(np.dot(p_star5, np.roll(p_star5_72, -48)))
     phase_checks["star5_c5_72deg_exact_48_steps"] = {
         "z240_steps_for_72deg": 48,
         "phase_err_deg": 0.0,
-        "corr_at_shift_0": round(star5_c5_corr_shift0, 4),
-        "corr_at_shift_48": round(star5_c5_corr_shift48, 4),
+        "corr_at_shift_0": round(float(np.dot(p_star5, p_star5_72)), 4),
+        "corr_at_shift_48": round(float(np.dot(p_star5, np.roll(p_star5_72, -48))), 4),
     }
 
-    # Estrés combinado sobre los 12 arquetipos: rotación (17°, 23°, 72°), escala (0.75x..1.35x), traslación y aliasing
     orb = cv2.ORB_create(nfeatures=256, edgeThreshold=11, patchSize=21)
     bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
-    cat_hu = np.vstack([_hu_vec(a["mask"]) for a in archs])
-    cat_dense = np.vstack([_dense_vec(a["mask"]) for a in archs])
-    cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs])
-    cat_orb = [_orb_des(a["mask"], orb) for a in archs]
-    cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs])
-    cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs])
+    cat_geo60 = g60["catalog_sigs"]
+    cat_hu = np.vstack([_hu_vec(a["mask"]) for a in archs_list])
+    cat_dense = np.vstack([_dense_vec(a["mask"]) for a in archs_list])
+    cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs_list])
+    cat_orb = [_orb_des(a["mask"], orb) for a in archs_list]
+    cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs_list])
+    cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs_list])
     orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
 
-    perturbations = (
-        (17.0, 0.75, 7, -5),
-        (23.0, 1.35, -9, 6),
-        (72.0, 0.85, 5, 8),
-        (72.0, 1.25, -6, -4),
+    combined_eval = _evaluate_query_set(
+        ds["off_grid_stress"],
+        g60["off_grid_stress_sigs"],
+        cat_geo60,
+        cat_hu,
+        cat_dense,
+        cat_dense_i8,
+        cat_orb,
+        cat_fourier,
+        cat_pca,
+        orb,
+        bf,
+        orb_bytes,
+        n_cat,
     )
-    methods = (
-        "Hu Moments (56 B)",
-        f"ORB + BFMatcher ({orb_bytes} B)",
-        "Dense 32x32 f32 (4096 B)",
-        "Dense 32x32 int8 (1024 B)",
-        "Fourier 2D Contour (256 B)",
-        "PCA-32x32 f32 (4096 B)",
-    )
-    acc: Dict[str, Dict[str, List[float]]] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
-    n_cat = len(archs)
-    for a in archs:
-        gt_id = a["id"]
-        for deg, sc_f, tx, ty in perturbations:
-            qm = _perturb_off_grid(a["mask"], deg, sc_f, tx, ty)
-            s_hu = 1.0 / (1.0 + np.linalg.norm(cat_hu - _hu_vec(qm)[None, :], axis=1))
-            s_orb = _orb_scores(_orb_des(qm, orb), cat_orb, bf)
-            s_den = (cat_dense @ _dense_vec(qm)).astype(np.float64)
-            s_i8 = _dense_int8_cosine(cat_dense_i8, _dense_int8_vec(qm))
-            s_fd = (cat_fourier @ _fourier_2d_vec(qm)).astype(np.float64)
-            s_pca = (cat_pca @ _pca_dense_vec(qm)).astype(np.float64)
-            for m_name, sc in zip(methods, (s_hu, s_orb, s_den, s_i8, s_fd, s_pca)):
-                pv = float(sc[gt_id])
-                higher = int(np.sum(sc > pv + 1e-12))
-                ties = int(np.sum(np.abs(sc - pv) <= 1e-12)) - 1
-                rank = 1 + higher + max(0, ties)
-                acc[m_name]["ranks"].append(float(rank))
-                acc[m_name]["pos"].append(pv)
-                for cid in range(n_cat):
-                    if cid != gt_id:
-                        acc[m_name]["neg"].append(float(sc[cid]))
 
-    stress_baselines: Dict[str, Any] = {}
-    for m_name in methods:
-        rks, ps, ns = acc[m_name]["ranks"], acc[m_name]["pos"], acc[m_name]["neg"]
-        stress_baselines[m_name] = {
-            "recall_at_1": round(float(np.mean([1.0 if r == 1.0 else 0.0 for r in rks])), 4),
-            "mrr": round(float(np.mean([1.0 / r for r in rks])), 4),
-            "roc_auc": round(compute_roc_auc(ps, ns), 4),
-            "margin": round(float(np.mean(ps) - np.mean(ns)), 4),
-            "cohens_d": round(compute_cohens_d(ps, ns), 4),
-        }
+    # Sonda en vivo de cambio topológico por cierre morfológico de huecos (calculada desde .npz)
+    morph_by_k: Dict[int, Dict[str, Any]] = {}
+    morph_sigs = g60["morph_closure_sigs"]
+    for qi, item in enumerate(ds["morph_closure"]):
+        k_sz = int(item["kernel_px"])
+        gt_id = int(item["gt_id"])
+        twin_id = int(item["solid_twin_id"])
+        sc = _z240_geo60_norm_scores(cat_geo60, morph_sigs[qi])
+        top1_id = int(np.argmax(sc))
+        rec = morph_by_k.setdefault(k_sz, {"total": 0, "gt_hits": 0, "flipped_to_solid": 0, "holes_collapsed": 0, "gt_scores": [], "twin_scores": []})
+        rec["total"] += 1
+        if top1_id == gt_id:
+            rec["gt_hits"] += 1
+        if top1_id == twin_id:
+            rec["flipped_to_solid"] += 1
+        if item["holes_collapsed"]:
+            rec["holes_collapsed"] += 1
+        rec["gt_scores"].append(float(sc[gt_id]))
+        rec["twin_scores"].append(float(sc[twin_id]))
+
+    morph_summary: List[Dict[str, Any]] = []
+    for k_sz in sorted(morph_by_k):
+        rec = morph_by_k[k_sz]
+        n = rec["total"]
+        morph_summary.append({
+            "kernel_px": k_sz,
+            "queries": n,
+            "holes_collapsed_count": rec["holes_collapsed"],
+            "geo60_recall_at_1": round(rec["gt_hits"] / float(max(1, n)), 4),
+            "flipped_to_solid_twin": rec["flipped_to_solid"],
+            "mean_gt_score": round(float(np.mean(rec["gt_scores"])), 4),
+            "mean_solid_twin_score": round(float(np.mean(rec["twin_scores"])), 4),
+        })
 
     return {
         "z240_angular_step_deg": 1.5,
@@ -1165,8 +1502,9 @@ def run_test_4_off_grid_angular_stress() -> Dict[str, Any]:
         "continuous_sweep_36k_mean_err_deg": sweep_mean_err,
         "key_angle_quantization": quant_table,
         "raster_phase_checks": phase_checks,
-        "combined_stress_query_count": n_cat * len(perturbations),
-        "combined_stress_baselines": stress_baselines,
+        "combined_stress_query_count": combined_eval["query_count"],
+        "combined_stress_methods": combined_eval["methods"],
+        "morphological_hole_closure_probe": morph_summary,
     }
 
 
@@ -1184,8 +1522,11 @@ def run_all(
     t0 = time.perf_counter()
     p1 = run_test_1_zero_drift_and_topology(n_steps=n_drift_steps, generations=generations)
     p2 = run_test_2_l1_cache_and_search(seed=seed, n_mod_ops=n_mod_ops, catalog_n=catalog_n)
-    p3 = run_test_3_public_baselines()
-    p4 = run_test_4_off_grid_angular_stress()
+    archs = _build_public_archetypes(256)
+    datasets = build_eval_datasets(archs)
+    npz_data = _load_geo60_eval_npz(archs)
+    p3 = run_test_3_public_baselines(archs=archs, datasets=datasets, npz_data=npz_data)
+    p4 = run_test_4_off_grid_angular_stress(archs=archs, datasets=datasets, npz_data=npz_data)
     return {
         "meta": {
             "seed": int(seed),
@@ -1208,7 +1549,7 @@ def _print_summary(res: Dict[str, Any]) -> None:
     print(f"Python {meta['python']} | NumPy {meta['numpy']} | OpenCV {meta['opencv']} | {meta['platform']}\n")
 
     t1 = res["test_1_zero_drift_and_topology"]
-    print(f"[Prueba 1A] Cadena de {t1['n_rotation_steps']:,} rotaciones +30°:")
+    print(f"[Prueba 1A] Cadena de {t1['n_rotation_steps']:,} rotaciones +30° (red exacta C12):")
     for k, v in t1["rotation_chain"].items():
         print(f"  - {k:10s}: residual_L2={v['residual_l2']:.3e}  norm_drift={v['norm_drift']:.3e}  ({v['elapsed_ms']:.2f} ms)")
     print(f"[Prueba 1B] {t1['n_closed_loops']:,} circuitos cerrados Tile(1,1) ({t1['total_edges']:,} aristas):")
@@ -1227,27 +1568,31 @@ def _print_summary(res: Dict[str, Any]) -> None:
     for ring in ("Z_60", "Z_240"):
         for vname, st in t2["modular_hot_loops"][ring].items():
             print(f"  - {ring:5s} {vname:20s}: p50={st['p50_ms']:.4f} ms  {st['mops_per_sec']:8.2f} Mops/s  ({st['speedup_vs_div']:.2f}x)")
-    print(f"[Prueba 2B] Búsqueda en catálogo sintético N={t2['catalog_size']:,} (1024 B uint8 vs. 4096 B float32):")
+    print(f"[Prueba 2B] Búsqueda en catálogo sintético N={t2['catalog_size']:,} (1024 B uint8/int8 vs. 4096 B float32):")
     for sname, st in t2["search_50k"].items():
         print(
-            f"  - {sname:24s}: RAM={st['ram_mb']:7.3f} MB ({st['ram_savings_vs_f32']:.1f}x) | "
+            f"  - {sname:26s}: RAM={st['ram_mb']:7.3f} MB ({st['ram_savings_vs_f32']:.1f}x) | "
             f"p50={st['p50_ms']:6.2f} ms | p95={st['p95_ms']:6.2f} ms | {st['mops_per_sec']:7.1f} Mops/s | {st['qps']:5.1f} QPS"
         )
 
     t3 = res["test_3_public_baselines"]
-    print(f"\n[Prueba 3] Baselines clásicos en vivo ({t3['catalog_size']} arquetipos) vs. referencia auditada Geo60:")
+    print(f"\n[Prueba 3] Evaluación EN VIVO desde {t3['signatures_source']} ({t3['catalog_size']} arquetipos, IC 95% Wilson):")
     for rkey, reg in t3["regimes"].items():
         print(f"  Régimen: {rkey} (Q={reg['query_count']})")
-        for m_name, st in reg["baselines"].items():
+        for m_name, st in reg["methods"].items():
             print(
-                f"    * {m_name:28s}: R@1={st['recall_at_1']:.4f}  MRR={st['mrr']:.4f}  "
-                f"AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
+                f"    * {m_name:28s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
+                f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
             )
-        ref = reg["audited_geo60_reference"]
-        print(
-            f"    > Geo60 (1024 B, auditado)    : R@1={ref['recall_at_1']:.4f}  MRR={ref['mrr']:.4f}  "
-            f"AUC={ref['roc_auc']:.4f}  d={ref['cohens_d']:+.2f}"
-        )
+        if "sub_regimes" in reg:
+            for skey, sreg in reg["sub_regimes"].items():
+                print(f"    -- Sub-régimen: {skey} (Q={sreg['query_count']})")
+                for m_name in ("Geo60 (Z_240 u8, 1024 B)", "Fourier 2D Contour (256 B)", "PCA-32x32 f32 (4096 B)"):
+                    st = sreg["methods"][m_name]
+                    print(
+                        f"       {m_name:26s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
+                        f"AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
+                    )
 
     t4 = res["test_4_off_grid_angular_stress"]
     print(
@@ -1257,11 +1602,18 @@ def _print_summary(res: Dict[str, Any]) -> None:
     for akey, qa in t4["key_angle_quantization"].items():
         tag = "EXACTO" if qa["exact_phase"] else f"err={qa['signed_err_deg']:+.2f}°"
         print(f"  - {akey:6s} -> paso {qa['z240_step']:3d}/240 ({qa['reconstructed_deg']:5.1f}°) [{tag}]")
-    print(f"  Estrés combinado rasterizado (17°/23°/72°, escala 0.75x..1.35x, traslación + aliasing, Q={t4['combined_stress_query_count']}):")
-    for m_name, st in t4["combined_stress_baselines"].items():
+    print(f"  Estrés combinado rasterizado EN VIVO (Q={t4['combined_stress_query_count']}, 17°/23°/72°/113°/217°, 0.75x..1.35x, traslación + aliasing):")
+    for m_name, st in t4["combined_stress_methods"].items():
         print(
-            f"    * {m_name:28s}: R@1={st['recall_at_1']:.4f}  MRR={st['mrr']:.4f}  "
-            f"AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
+            f"    * {m_name:28s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
+            f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
+        )
+    print("  Sonda de fallo topológico (cierre morfológico de huecos, Geo60 EN VIVO desde .npz):")
+    for row in t4["morphological_hole_closure_probe"]:
+        print(
+            f"    - kernel={row['kernel_px']:2d}px: huecos_colapsados={row['holes_collapsed_count']}/{row['queries']} | "
+            f"Geo60 R@1={row['geo60_recall_at_1']:.2f} | muta_a_sólido={row['flipped_to_solid_twin']}/{row['queries']} | "
+            f"score_gt={row['mean_gt_score']:.4f} vs score_sólido={row['mean_solid_twin_score']:.4f}"
         )
 
 

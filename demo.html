@@ -206,9 +206,9 @@
     <p>Demo interactiva 100% autocontenida (cero dependencias externas, CPU-Only) · Autor: <strong>Tomás Perez Gorojovsky</strong></p>
   </div>
   <div class="pills">
-    <span class="pill green">Geo60 · 1024 B · Cohen's d = +13.47</span>
-    <span class="pill green">C/AVX2 CPU · 38.4 ns/cmp (1.92 ms / 50k)</span>
-    <span class="pill">Anillo Z[ζ₁₂] · Deriva 0</span>
+    <span class="pill green">Geo60 · 1024 B · .npz Vivo (36 arquetipos · 360/régimen)</span>
+    <span class="pill green">AVX2 DRAM: Z₂₄₀ 38.4–50.9 ns vs. int8 37.9 ns vs. f32 136.0 ns</span>
+    <span class="pill">Z[ζ₁₂] 30° exacto · Z₂₄₀ paso 1.5° (±0.75°)</span>
     <span class="pill">Offline Ready · Sin CDN</span>
   </div>
 </header>
@@ -313,29 +313,29 @@
       <!-- Panel C: Geo60 (1024 B Caja Negra) -->
       <div class="card highlight">
         <h2>
-          <span>Geo60 (1024 B · Caja Negra)</span>
-          <span class="pill green">98.4%–100% · d = +13.47</span>
+          <span>Geo60 (1024 B · .npz Real en Vivo)</span>
+          <span class="pill green">88.1% Rot · 94.4% Huecos · 1 KB</span>
         </h2>
         <p class="subtitle">
-          Detecta puntas convexas (cian), valles cóncavos (rojo) y perforaciones internas (violeta),
-          bloqueando la orientación canónica bajo cualquier giro, escala o ruido JPEG en 1 KB exacto.
+          Detecta puntas convexas (cian), valles cóncavos (rojo) y perforaciones internas (violeta) en 1024 B (paso Z₂₄₀ 1.5°, ±0.75° máx.).
+          En 36 arquetipos (360 consultas/régimen): 88.1% [84.3–91.0%] en rotación (vs. Fourier 2D 75.0%, 0.0% en pares de huecos).
         </p>
         <canvas id="geo60Canvas" width="420" height="290"></canvas>
         <div class="metrics-grid">
           <div class="metric-box">
             <div class="k">Similitud Invariante</div>
             <div class="v ok" id="mGeo60Live">99.1%</div>
-            <div class="sub">Recall@1: 98.4%–100%</div>
+            <div class="sub">Rot. 360Q: 88.1% [84.3–91.0%]</div>
           </div>
           <div class="metric-box">
-            <div class="k">Firma Fija / Separación</div>
-            <div class="v ok">1024 B · d = +13.47</div>
-            <div class="sub">48.8 MB / 50,000 firmas</div>
+            <div class="k">Firma Fija / Topología</div>
+            <div class="v ok">1024 B · d = +2.36 / +4.81</div>
+            <div class="sub">48.8 MiB / 50k · Huecos 79.4% (vs. FD 0%)</div>
           </div>
           <div class="metric-box">
-            <div class="k">Latencia C/AVX2 (CPU)</div>
-            <div class="v info">38.4 ns / comp.</div>
-            <div class="sub">1.92 ms (50,000 × 1 KB) · 26,712 Mops/s</div>
+            <div class="k">Ancho de Banda AVX2 (CPU)</div>
+            <div class="v info">38.4–50.9 ns / comp.</div>
+            <div class="sub">1.92–2.55 ms (48.8 MiB) · int8: 1.90 ms · f32: 6.80 ms (4× RAM)</div>
           </div>
         </div>
       </div>
