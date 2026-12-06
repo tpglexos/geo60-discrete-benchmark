@@ -113,8 +113,18 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
         ):
             self.assertIn(marker, html, f"Falta marcador V8 '{marker}' en demo.html")
 
-        # Titular legacy eliminado
+        # Titular legacy y estado vacío inicial eliminados
         self.assertNotIn("Huecos: 0.0000 R@1 · 0.5000 AUC", html)
+        self.assertNotIn("Calculando...", html)
+
+        # Arranque inmediato garantizado en DOMContentLoaded -> runLiveL1Verifier()
+        dom_match = re.search(
+            r"addEventListener\(\s*['\"]DOMContentLoaded['\"]\s*,\s*\(\)\s*=>\s*\{([^}]+)\}\s*\)",
+            html,
+            flags=re.S,
+        )
+        self.assertIsNotNone(dom_match, "Falta listener DOMContentLoaded en demo.html")
+        self.assertIn("runLiveL1Verifier()", dom_match.group(1), "DOMContentLoaded debe invocar runLiveL1Verifier()")
 
         # Cero scripts/hojas de estilo externas, cero CDN (solo enlace explícito al DOI Zenodo)
         self.assertIsNone(re.search(r"<script[^>]+src\s*=", html, flags=re.IGNORECASE))

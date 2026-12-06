@@ -194,7 +194,7 @@
         <span>Verificador L1 Circular Real en Z₂₄₀ — Firmas Reales de 1024 B Decodificadas desde .npz</span>
         <span style="display:flex;gap:6px;align-items:center;">
           <span class="tag-live">CÁLCULO LIVE EN JS</span>
-          <span class="pill green" id="liveVerifyBadge">Calculando...</span>
+          <span class="pill green" id="liveVerifyBadge">L1 Z₂₄₀ en vivo</span>
         </span>
       </h2>
       <p class="subtitle">
@@ -1567,18 +1567,29 @@ function tick() {
   if (activeTab === 1 && duelSpin) {
     const sl = document.getElementById('rotSlider');
     sl.value = (parseFloat(sl.value) + 1) % 360;
-    runLiveL1Verifier();
-  renderDuelTab();
+    renderDuelTab();
   }
   requestAnimationFrame(tick);
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+let _geo60Booted = false;
+function initGeo60Demo() {
+  if (_geo60Booted) return;
+  _geo60Booted = true;
+  runLiveL1Verifier();
   renderDuelTab();
   updateDriftView();
   renderSpectrePanel();
   requestAnimationFrame(tick);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  runLiveL1Verifier();
+  initGeo60Demo();
 });
+if (document.readyState !== 'loading') {
+  initGeo60Demo();
+}
 </script>
 </body>
 </html>

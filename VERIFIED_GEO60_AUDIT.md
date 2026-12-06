@@ -26,7 +26,7 @@
   efe3befe03b493fde5c70c5bb2d51538c4ea88abfd4946d9943e4adebacf4b4a
   ```
 
-| Artefacto público verificado (V8) | Digest `SHA-256` |
+| Artefacto público verificado (V8.1) | Digest `SHA-256` |
 |---|---|
 | `LICENSE` (MIT) | `68512a2ce547eeecaa9f174087010b48b61f8be1b366070842b61ea39e8427d8` |
 | `requirements.txt` (versiones fijadas) | `0e4bfdff91b63667aa23ed89bf8893e8cb03cbf1410ee8b98915882eed9d09fc` |
@@ -35,8 +35,9 @@
 | `data/geo60_heldout_signatures.npz` | `530b7b7cc1aa54fbd1fdfe7316669bb8dbbc555b570b1391c75854e60adff94e` |
 | `run_reproducible_bench.py` | `21444284f7f0e69d2cf96141ac61a9a871557816cd381d8eb8e1bc14d56ec3be` |
 | `generate_charts.py` | `a535234b3aca3156ef8e255049c5506b01481b7bf68986dbb1d1f73b8f76411d` |
-| `demo.html` | `62e300903e95fec4e90c7fa2aa6f747fdcba974e6359cfe61e044af4b72df8c6` |
-| `index.html` (idéntico a `demo.html`) | `62e300903e95fec4e90c7fa2aa6f747fdcba974e6359cfe61e044af4b72df8c6` |
+| `README.md` | `c69459209c05127694c69b7cdd48ad6cca108cb5a2ca866e3076018df148fbe4` |
+| `demo.html` | `064351acbd68c294b8c7856462e341dcfe5414cd2650bcbb56ffcc111753b6c5` |
+| `index.html` (idéntico a `demo.html`) | `064351acbd68c294b8c7856462e341dcfe5414cd2650bcbb56ffcc111753b6c5` |
 | `assets/cache_wall_n3_n6.svg` | `c1d1854c0bb4a137b677b2637aa60e03842dbc3dd2389ec04c948bfffea9afea` |
 | `assets/l1_lut_speedup.svg` | `2d7de211501158827a3b8058dc158024538fa660e4cd5cf17eb0c1794a094210` |
 | `assets/invariance_comparison.svg` | `65f96e19e9079606ac9001d258f6e86b395778f2d66376f53c91b2bc564614e3` |
