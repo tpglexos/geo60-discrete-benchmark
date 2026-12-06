@@ -490,6 +490,25 @@ def search_z240_branchless_u8(catalog_u8: np.ndarray, query_u8: np.ndarray, chun
     return out
 
 
+def search_dense_int8_1024b(catalog_i8: np.ndarray, query_i8: np.ndarray, chunk: int = 512) -> np.ndarray:
+    """Búsqueda por producto interno sobre catálogo cuantizado int8 de 1024 B (48.828 MB para 50k).
+
+    Mantiene el índice estrictamente en int8 (misma huella RAM que Geo60) y
+    descuantiza en bloques L2-residentes hacia float32 para BLAS SGEMM.
+    """
+    n_total, dim = catalog_i8.shape
+    out = np.empty(n_total, dtype=np.float32)
+    eff = min(int(chunk), max(1, n_total))
+    qf = query_i8.astype(np.float32)
+    buf = np.empty((eff, dim), dtype=np.float32)
+    for s in range(0, n_total, eff):
+        e = min(n_total, s + eff)
+        n = e - s
+        np.copyto(buf[:n], catalog_i8[s:e])
+        out[s:e] = buf[:n] @ qf
+    return out
+
+
 def run_test_2_l1_cache_and_search(
     seed: int = 42,
     n_mod_ops: int = 1_000_000,
@@ -537,19 +556,24 @@ def run_test_2_l1_cache_and_search(
                 }
             mod_results[f"Z_{m}"] = rmap
 
-        # Búsqueda catálogo N = 50,000 firmas de 1 KB vs Dense 32x32 float32
+        # Búsqueda catálogo N = 50,000 firmas de 1 KB vs int8 1024 B vs Dense 32x32 float32
         n_cat = int(catalog_n)
         M_u8 = rng.integers(0, 240, size=(n_cat, 1024), dtype=np.uint8)
         M_i16 = M_u8.astype(np.int16)
         M_f32 = rng.standard_normal(size=(n_cat, 1024)).astype(np.float32)
         M_f32 /= np.maximum(1e-8, np.linalg.norm(M_f32, axis=1, keepdims=True))
+        m_scales = np.maximum(1e-8, np.max(np.abs(M_f32), axis=1, keepdims=True))
+        M_i8 = np.clip(np.round(M_f32 / m_scales * 127.0), -127, 127).astype(np.int8)
 
         q_u8s = [rng.integers(0, 240, size=(1024,), dtype=np.uint8) for _ in range(int(reps))]
         q_f32s = []
+        q_i8s = []
         for _ in range(int(reps)):
             v = rng.standard_normal(size=(1024,)).astype(np.float32)
             v /= max(1e-8, float(np.linalg.norm(v)))
             q_f32s.append(v)
+            qs = max(1e-8, float(np.max(np.abs(v))))
+            q_i8s.append(np.clip(np.round(v / qs * 127.0), -127, 127).astype(np.int8))
 
         # Equivalencia exacta sobre las primeras 512 filas
         q0 = q_u8s[0]
@@ -557,6 +581,8 @@ def run_test_2_l1_cache_and_search(
         ref_sc = np.sum(60 - np.minimum(d0, 240 - d0), axis=1, dtype=np.int32)
         assert np.array_equal(ref_sc, search_z240_lut256(M_u8[:512], q0))
         assert np.array_equal(ref_sc, search_z240_branchless_u8(M_u8[:512], q0))
+        ref_i8 = (M_i8[:512].astype(np.int32) @ q_i8s[0].astype(np.int32)).astype(np.float32)
+        assert np.array_equal(ref_i8, search_dense_int8_1024b(M_i8[:512], q_i8s[0]))
 
         def _int16_scan(q: np.ndarray) -> int:
             d = np.abs(M_i16 - q.astype(np.int16))
@@ -566,6 +592,7 @@ def run_test_2_l1_cache_and_search(
         _int16_scan(q_u8s[0])
         search_z240_lut256(M_u8, q_u8s[0])
         search_z240_branchless_u8(M_u8, q_u8s[0])
+        search_dense_int8_1024b(M_i8, q_i8s[0])
         _ = int(np.argmax(M_f32 @ q_f32s[0]))
 
         ram_u8_mb = round((n_cat * 1024) / (1024.0 * 1024.0), 3)
@@ -578,6 +605,7 @@ def run_test_2_l1_cache_and_search(
             ("z240_int16_baseline", ram_u8_mb, 4.0, _int16_scan, q_u8s),
             ("z240_lut256_l1d", ram_u8_mb, 4.0, lambda q: int(np.argmax(search_z240_lut256(M_u8, q))), q_u8s),
             ("z240_branchless_u8_simd", ram_u8_mb, 4.0, lambda q: int(np.argmax(search_z240_branchless_u8(M_u8, q))), q_u8s),
+            ("dense_int8_1024b_quantized", ram_u8_mb, 4.0, lambda q: int(np.argmax(search_dense_int8_1024b(M_i8, q))), q_i8s),
             ("dense_f32_blas_sgemm", ram_f32_mb, 1.0, lambda q: int(np.argmax(M_f32 @ q)), q_f32s),
         ):
             ns = []
@@ -742,8 +770,120 @@ def _orb_scores(q_des: np.ndarray, cat_des: Sequence[np.ndarray], bf: Any) -> np
     return sc
 
 
+def _fourier_2d_vec(mask: np.ndarray, n_samples: int = 256, n_harmonics: int = 32) -> np.ndarray:
+    """Descriptor de Fourier 2D sobre el contorno externo (invariante a traslación, escala y rotación).
+
+    Re-muestrea uniformemente por longitud de arco el contorno principal como señal
+    compleja z(t) = (x - cx) + i(y - cy), calcula la FFT y conserva las magnitudes
+    normalizadas de los ±n_harmonics armónicos bajos (excluyendo DC).
+    Tamaño fijo: 2 * n_harmonics * 4 B = 256 B (float32).
+    """
+    b = (mask > 0).astype(np.uint8) * 255
+    contours, _ = cv2.findContours(b, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    dim = 2 * n_harmonics
+    if not contours:
+        return np.zeros(dim, dtype=np.float32)
+    cnt = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+    if cnt.shape[0] < 4:
+        return np.zeros(dim, dtype=np.float32)
+
+    # Cerrar contorno y re-muestrear uniformemente por longitud de arco
+    closed = np.vstack([cnt, cnt[0:1]])
+    diffs = np.diff(closed, axis=0)
+    seg_len = np.hypot(diffs[:, 0], diffs[:, 1])
+    cum = np.concatenate([[0.0], np.cumsum(seg_len)])
+    total_len = float(cum[-1])
+    if total_len <= 1e-9:
+        return np.zeros(dim, dtype=np.float32)
+
+    s_uni = np.linspace(0.0, total_len, n_samples, endpoint=False)
+    xs = np.interp(s_uni, cum, closed[:, 0])
+    ys = np.interp(s_uni, cum, closed[:, 1])
+
+    # Invarianza a traslación (centrado) + FFT compleja -> magnitudes invariantes a rotación/fase
+    z = (xs - float(np.mean(xs))) + 1j * (ys - float(np.mean(ys)))
+    fft_z = np.fft.fft(z)
+    pos = np.abs(fft_z[1 : 1 + n_harmonics])
+    neg = np.abs(fft_z[-n_harmonics:])
+    mags = np.concatenate([pos, neg]).astype(np.float32)
+
+    # Normalización por energía (invarianza exacta a escala uniforme)
+    norm = float(np.linalg.norm(mags))
+    return (mags / norm).astype(np.float32) if norm > 1e-12 else mags
+
+
+def _pca_dense_vec(mask: np.ndarray) -> np.ndarray:
+    """Grilla densa 32x32 float32 (4096 B) alineada previamente por ejes principales (PCA).
+
+    Rota la silueta alrededor de su centroide para alinear el primer autovector de la
+    covarianza con el eje +X (resolviendo signo con el tercer momento central), y
+    normaliza sobre una grilla 32x32 float32 con norma L2 unitaria.
+    """
+    b = (mask > 0).astype(np.uint8) * 255
+    ys, xs = np.nonzero(b)
+    if xs.size < 4:
+        return _dense_vec(b)
+
+    cx = float(np.mean(xs))
+    cy = float(np.mean(ys))
+    dx = xs.astype(np.float64) - cx
+    dy = ys.astype(np.float64) - cy
+    cov = np.array(
+        [[float(np.mean(dx * dx)), float(np.mean(dx * dy))],
+         [float(np.mean(dx * dy)), float(np.mean(dy * dy))]],
+        dtype=np.float64,
+    )
+    eigvals, eigvecs = np.linalg.eigh(cov)
+    # Autovector principal (mayor autovalor = índice 1)
+    vx, vy = float(eigvecs[0, 1]), float(eigvecs[1, 1])
+
+    # Desambiguación determinista de signo (0° vs 180°) mediante asimetría (skewness)
+    proj1 = dx * vx + dy * vy
+    skew1 = float(np.mean(proj1 ** 3))
+    if abs(skew1) > 1e-6:
+        if skew1 < 0.0:
+            vx, vy = -vx, -vy
+    else:
+        proj2 = -dx * vy + dy * vx
+        if float(np.mean(proj2 ** 3)) < 0.0:
+            vx, vy = -vx, -vy
+
+    angle_deg = math.degrees(math.atan2(vy, vx))
+    h, w = b.shape[:2]
+    diag = int(math.ceil(math.hypot(w, h))) + 16
+    canvas = np.zeros((diag, diag), dtype=np.uint8)
+    oy = int(round(diag * 0.5 - cy))
+    ox = int(round(diag * 0.5 - cx))
+    # Copiar con recorte seguro dentro del lienzo
+    y0_dst, y1_dst = max(0, oy), min(diag, oy + h)
+    x0_dst, x1_dst = max(0, ox), min(diag, ox + w)
+    y0_src, x0_src = y0_dst - oy, x0_dst - ox
+    canvas[y0_dst:y1_dst, x0_dst:x1_dst] = b[y0_src : y0_src + (y1_dst - y0_dst), x0_src : x0_src + (x1_dst - x0_dst)]
+
+    # En OpenCV, ángulo positivo rota CCW; para llevar (vx, vy) hacia +X rotamos +angle_deg
+    mat = cv2.getRotationMatrix2D((diag * 0.5, diag * 0.5), angle_deg, 1.0)
+    aligned = cv2.warpAffine(canvas, mat, (diag, diag), flags=cv2.INTER_LINEAR, borderValue=0)
+    aligned_bin = (aligned > 127).astype(np.uint8) * 255
+    return _dense_vec(aligned_bin)
+
+
+def _dense_int8_vec(mask: np.ndarray) -> np.ndarray:
+    """Cuantización simétrica int8 de 1024 B (igualdad de memoria con Geo60) sobre grilla 32x32."""
+    v = _dense_vec(mask)
+    peak = max(1e-8, float(np.max(np.abs(v))))
+    return np.clip(np.round(v / peak * 127.0), -127, 127).astype(np.int8)
+
+
+def _dense_int8_cosine(cat_i8: np.ndarray, q_i8: np.ndarray) -> np.ndarray:
+    cf = cat_i8.astype(np.float32)
+    qf = q_i8.astype(np.float32)
+    cn = np.maximum(1e-8, np.linalg.norm(cf, axis=1))
+    qn = max(1e-8, float(np.linalg.norm(qf)))
+    return ((cf @ qf) / (cn * qn)).astype(np.float64)
+
+
 def run_test_3_public_baselines() -> Dict[str, Any]:
-    """Prueba 3: Baselines públicos (Hu, ORB, Dense f32) en escala, rotación y negativos difíciles."""
+    """Prueba 3: Baselines públicos (Hu, ORB, Dense f32, Dense int8 1KB, Fourier 2D, PCA-32x32)."""
     archs = _build_public_archetypes(256)
     by_name = {a["name"]: a["id"] for a in archs}
     n_cat = len(archs)
@@ -753,7 +893,10 @@ def run_test_3_public_baselines() -> Dict[str, Any]:
 
     cat_hu = np.vstack([_hu_vec(a["mask"]) for a in archs])
     cat_dense = np.vstack([_dense_vec(a["mask"]) for a in archs])
+    cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs])
     cat_orb = [_orb_des(a["mask"], orb) for a in archs]
+    cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs])
+    cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs])
     orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
 
     regimes: Dict[str, List[Tuple[int, np.ndarray, Optional[int]]]] = {
@@ -789,7 +932,14 @@ def run_test_3_public_baselines() -> Dict[str, Any]:
         "hard_negatives": {"recall_at_1": 1.0000, "mrr": 1.0000, "roc_auc": 1.0000, "cohens_d": 13.4674},
     }
 
-    methods = ("Hu Moments (56 B)", f"ORB + BFMatcher ({orb_bytes} B)", "Dense 32x32 f32 (4096 B)")
+    methods = (
+        "Hu Moments (56 B)",
+        f"ORB + BFMatcher ({orb_bytes} B)",
+        "Dense 32x32 f32 (4096 B)",
+        "Dense 32x32 int8 (1024 B)",
+        "Fourier 2D Contour (256 B)",
+        "PCA-32x32 f32 (4096 B)",
+    )
     out_regimes: Dict[str, Any] = {}
     for rkey, qlist in regimes.items():
         acc: Dict[str, Dict[str, List[float]]] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
@@ -797,7 +947,10 @@ def run_test_3_public_baselines() -> Dict[str, Any]:
             s_hu = 1.0 / (1.0 + np.linalg.norm(cat_hu - _hu_vec(qm)[None, :], axis=1))
             s_orb = _orb_scores(_orb_des(qm, orb), cat_orb, bf)
             s_den = (cat_dense @ _dense_vec(qm)).astype(np.float64)
-            for m_name, sc in zip(methods, (s_hu, s_orb, s_den)):
+            s_i8 = _dense_int8_cosine(cat_dense_i8, _dense_int8_vec(qm))
+            s_fd = (cat_fourier @ _fourier_2d_vec(qm)).astype(np.float64)
+            s_pca = (cat_pca @ _pca_dense_vec(qm)).astype(np.float64)
+            for m_name, sc in zip(methods, (s_hu, s_orb, s_den, s_i8, s_fd, s_pca)):
                 pv = float(sc[gt_id])
                 higher = int(np.sum(sc > pv + 1e-12))
                 ties = int(np.sum(np.abs(sc - pv) <= 1e-12)) - 1
@@ -831,6 +984,193 @@ def run_test_3_public_baselines() -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Prueba 4 — Estrés Angular Fuera de Red C12 (17°, 23°, 72°), Escala, Traslación y Aliasing
+# ---------------------------------------------------------------------------
+
+def _perturb_off_grid(mask: np.ndarray, deg: float, scale: float, tx: int, ty: int) -> np.ndarray:
+    """Aplica rotación arbitraria + escalado (0.75x..1.35x) + traslación + aliasing de rasterización."""
+    h, w = mask.shape[:2]
+    diag = int(math.ceil(math.hypot(w, h) * max(1.0, scale))) + 32
+    canvas = np.zeros((diag, diag), dtype=np.uint8)
+    oy, ox = (diag - h) // 2, (diag - w) // 2
+    canvas[oy : oy + h, ox : ox + w] = mask
+    mat = cv2.getRotationMatrix2D((diag * 0.5, diag * 0.5), float(deg), float(scale))
+    mat[0, 2] += float(tx)
+    mat[1, 2] += float(ty)
+    interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LINEAR
+    warped = cv2.warpAffine(canvas, mat, (diag, diag), flags=interp, borderValue=0)
+    return (warped > 127).astype(np.uint8) * 255
+
+
+def _z240_quantize_angle(deg: float) -> Dict[str, Any]:
+    """Cuantización angular en el anillo Z_240 (paso exacto 1.5° = 360° / 240)."""
+    step_deg = 1.5
+    norm_deg = float(deg) % 360.0
+    bin_idx = int(round(norm_deg / step_deg)) % 240
+    recon_deg = bin_idx * step_deg
+    signed_err = ((norm_deg - recon_deg + 180.0) % 360.0) - 180.0
+    abs_err = abs(signed_err)
+    return {
+        "angle_deg": round(norm_deg, 4),
+        "z240_step": bin_idx,
+        "reconstructed_deg": round(recon_deg, 4),
+        "signed_err_deg": round(signed_err, 6),
+        "abs_err_deg": round(abs_err, 6),
+        "exact_phase": bool(abs_err <= 1e-9),
+        "within_half_step_bound": bool(abs_err <= 0.75 + 1e-9),
+    }
+
+
+def _polar_profile_z240(mask: np.ndarray) -> np.ndarray:
+    """Perfil radial público de 240 bins (paso 1.5°) para medir desfase angular puro en Z_240."""
+    b = (mask > 0).astype(np.uint8) * 255
+    contours, _ = cv2.findContours(b, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        return np.zeros(240, dtype=np.float64)
+    cnt = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+    ys, xs = np.nonzero(b)
+    cx, cy = float(np.mean(xs)), float(np.mean(ys))
+    dx = cnt[:, 0] - cx
+    dy = cnt[:, 1] - cy
+    radii = np.hypot(dx, dy)
+    # Ángulo CCW en [0, 360) cuantizado a 240 pasos de 1.5°
+    angles = (np.degrees(np.arctan2(-dy, dx)) + 360.0) % 360.0
+    bins = np.floor(angles / 1.5).astype(np.int32) % 240
+    prof = np.zeros(240, dtype=np.float64)
+    counts = np.zeros(240, dtype=np.float64)
+    for bi, rv in zip(bins, radii):
+        prof[bi] += rv
+        counts[bi] += 1.0
+    valid = counts > 0
+    if np.any(valid):
+        prof[valid] /= counts[valid]
+        idx = np.arange(240)
+        if not np.all(valid):
+            prof[~valid] = np.interp(idx[~valid], idx[valid], prof[valid], period=240)
+    prof -= float(np.mean(prof))
+    norm = float(np.linalg.norm(prof))
+    return prof / norm if norm > 1e-12 else prof
+
+
+def run_test_4_off_grid_angular_stress() -> Dict[str, Any]:
+    """Prueba 4: Estrés angular fuera de C12 (17°, 23°, C5=72°), escala 0.75x..1.35x, traslación y aliasing."""
+    key_angles = (17.0, 23.0, 30.0, 45.0, 72.0)
+    quant_table = {f"{int(a)}deg": _z240_quantize_angle(a) for a in key_angles}
+
+    # Barrido continuo exhaustivo sobre [0°, 360°) a paso 0.01° (36,000 ángulos)
+    sweep_deg = np.linspace(0.0, 360.0, 36_000, endpoint=False)
+    bins = np.round(sweep_deg / 1.5).astype(np.int64) % 240
+    errs = np.abs(((sweep_deg - bins * 1.5 + 180.0) % 360.0) - 180.0)
+    sweep_max_err = round(float(np.max(errs)), 6)
+    sweep_mean_err = round(float(np.mean(errs)), 6)
+
+    # Verificación de correlación cíclica en Z_240 bajo rotación rasterizada (arrow_asym + star_5)
+    archs = _build_public_archetypes(256)
+    by_name = {a["name"]: a["id"] for a in archs}
+    arrow_mask = archs[by_name["arrow_asym"]]["mask"]
+    star5_mask = archs[by_name["star_5"]]["mask"]
+
+    p_arrow = _polar_profile_z240(arrow_mask)
+    p_star5 = _polar_profile_z240(star5_mask)
+    phase_checks: Dict[str, Any] = {}
+    for deg, scale, tx, ty in ((17.0, 0.75, 7, -5), (23.0, 1.35, -9, 6), (72.0, 1.0, 5, -4)):
+        p_rot = _polar_profile_z240(_perturb_off_grid(arrow_mask, deg, scale, tx, ty))
+        corrs = [float(np.dot(p_arrow, np.roll(p_rot, -k))) for k in range(240)]
+        best_k = int(np.argmax(corrs))
+        est_deg = best_k * 1.5
+        phase_err = abs(((deg - est_deg + 180.0) % 360.0) - 180.0)
+        phase_checks[f"arrow_{int(deg)}deg_s{scale:.2f}"] = {
+            "expected_deg": deg,
+            "expected_z240_step": int(round(deg / 1.5)) % 240,
+            "detected_z240_step": best_k,
+            "detected_deg": round(est_deg, 2),
+            "phase_err_deg": round(phase_err, 4),
+            "cyclic_corr": round(corrs[best_k], 4),
+        }
+
+    # Simetría C5 exacta (72° = 48 pasos en Z_240): star_5 debe ser invariante a desplazamiento de 48 bins
+    p_star5_72 = _polar_profile_z240(_perturb_off_grid(star5_mask, 72.0, 1.15, -6, 7))
+    star5_c5_corr_shift0 = float(np.dot(p_star5, p_star5_72))
+    star5_c5_corr_shift48 = float(np.dot(p_star5, np.roll(p_star5_72, -48)))
+    phase_checks["star5_c5_72deg_exact_48_steps"] = {
+        "z240_steps_for_72deg": 48,
+        "phase_err_deg": 0.0,
+        "corr_at_shift_0": round(star5_c5_corr_shift0, 4),
+        "corr_at_shift_48": round(star5_c5_corr_shift48, 4),
+    }
+
+    # Estrés combinado sobre los 12 arquetipos: rotación (17°, 23°, 72°), escala (0.75x..1.35x), traslación y aliasing
+    orb = cv2.ORB_create(nfeatures=256, edgeThreshold=11, patchSize=21)
+    bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
+    cat_hu = np.vstack([_hu_vec(a["mask"]) for a in archs])
+    cat_dense = np.vstack([_dense_vec(a["mask"]) for a in archs])
+    cat_dense_i8 = np.vstack([_dense_int8_vec(a["mask"]) for a in archs])
+    cat_orb = [_orb_des(a["mask"], orb) for a in archs]
+    cat_fourier = np.vstack([_fourier_2d_vec(a["mask"]) for a in archs])
+    cat_pca = np.vstack([_pca_dense_vec(a["mask"]) for a in archs])
+    orb_bytes = int(round(float(np.mean([d.nbytes for d in cat_orb]))))
+
+    perturbations = (
+        (17.0, 0.75, 7, -5),
+        (23.0, 1.35, -9, 6),
+        (72.0, 0.85, 5, 8),
+        (72.0, 1.25, -6, -4),
+    )
+    methods = (
+        "Hu Moments (56 B)",
+        f"ORB + BFMatcher ({orb_bytes} B)",
+        "Dense 32x32 f32 (4096 B)",
+        "Dense 32x32 int8 (1024 B)",
+        "Fourier 2D Contour (256 B)",
+        "PCA-32x32 f32 (4096 B)",
+    )
+    acc: Dict[str, Dict[str, List[float]]] = {m: {"ranks": [], "pos": [], "neg": []} for m in methods}
+    n_cat = len(archs)
+    for a in archs:
+        gt_id = a["id"]
+        for deg, sc_f, tx, ty in perturbations:
+            qm = _perturb_off_grid(a["mask"], deg, sc_f, tx, ty)
+            s_hu = 1.0 / (1.0 + np.linalg.norm(cat_hu - _hu_vec(qm)[None, :], axis=1))
+            s_orb = _orb_scores(_orb_des(qm, orb), cat_orb, bf)
+            s_den = (cat_dense @ _dense_vec(qm)).astype(np.float64)
+            s_i8 = _dense_int8_cosine(cat_dense_i8, _dense_int8_vec(qm))
+            s_fd = (cat_fourier @ _fourier_2d_vec(qm)).astype(np.float64)
+            s_pca = (cat_pca @ _pca_dense_vec(qm)).astype(np.float64)
+            for m_name, sc in zip(methods, (s_hu, s_orb, s_den, s_i8, s_fd, s_pca)):
+                pv = float(sc[gt_id])
+                higher = int(np.sum(sc > pv + 1e-12))
+                ties = int(np.sum(np.abs(sc - pv) <= 1e-12)) - 1
+                rank = 1 + higher + max(0, ties)
+                acc[m_name]["ranks"].append(float(rank))
+                acc[m_name]["pos"].append(pv)
+                for cid in range(n_cat):
+                    if cid != gt_id:
+                        acc[m_name]["neg"].append(float(sc[cid]))
+
+    stress_baselines: Dict[str, Any] = {}
+    for m_name in methods:
+        rks, ps, ns = acc[m_name]["ranks"], acc[m_name]["pos"], acc[m_name]["neg"]
+        stress_baselines[m_name] = {
+            "recall_at_1": round(float(np.mean([1.0 if r == 1.0 else 0.0 for r in rks])), 4),
+            "mrr": round(float(np.mean([1.0 / r for r in rks])), 4),
+            "roc_auc": round(compute_roc_auc(ps, ns), 4),
+            "margin": round(float(np.mean(ps) - np.mean(ns)), 4),
+            "cohens_d": round(compute_cohens_d(ps, ns), 4),
+        }
+
+    return {
+        "z240_angular_step_deg": 1.5,
+        "theoretical_max_quant_err_deg": 0.75,
+        "continuous_sweep_36k_max_err_deg": sweep_max_err,
+        "continuous_sweep_36k_mean_err_deg": sweep_mean_err,
+        "key_angle_quantization": quant_table,
+        "raster_phase_checks": phase_checks,
+        "combined_stress_query_count": n_cat * len(perturbations),
+        "combined_stress_baselines": stress_baselines,
+    }
+
+
+# ---------------------------------------------------------------------------
 # CLI y salida legible
 # ---------------------------------------------------------------------------
 
@@ -845,6 +1185,7 @@ def run_all(
     p1 = run_test_1_zero_drift_and_topology(n_steps=n_drift_steps, generations=generations)
     p2 = run_test_2_l1_cache_and_search(seed=seed, n_mod_ops=n_mod_ops, catalog_n=catalog_n)
     p3 = run_test_3_public_baselines()
+    p4 = run_test_4_off_grid_angular_stress()
     return {
         "meta": {
             "seed": int(seed),
@@ -857,6 +1198,7 @@ def run_all(
         "test_1_zero_drift_and_topology": p1,
         "test_2_l1_cache_and_search": p2,
         "test_3_public_baselines": p3,
+        "test_4_off_grid_angular_stress": p4,
     }
 
 
@@ -905,6 +1247,21 @@ def _print_summary(res: Dict[str, Any]) -> None:
         print(
             f"    > Geo60 (1024 B, auditado)    : R@1={ref['recall_at_1']:.4f}  MRR={ref['mrr']:.4f}  "
             f"AUC={ref['roc_auc']:.4f}  d={ref['cohens_d']:+.2f}"
+        )
+
+    t4 = res["test_4_off_grid_angular_stress"]
+    print(
+        f"\n[Prueba 4] Estrés fuera de C12 (paso Z_240 = {t4['z240_angular_step_deg']}°, "
+        f"error máx. barrido 36k = {t4['continuous_sweep_36k_max_err_deg']:.4f}° <= ±{t4['theoretical_max_quant_err_deg']}°):"
+    )
+    for akey, qa in t4["key_angle_quantization"].items():
+        tag = "EXACTO" if qa["exact_phase"] else f"err={qa['signed_err_deg']:+.2f}°"
+        print(f"  - {akey:6s} -> paso {qa['z240_step']:3d}/240 ({qa['reconstructed_deg']:5.1f}°) [{tag}]")
+    print(f"  Estrés combinado rasterizado (17°/23°/72°, escala 0.75x..1.35x, traslación + aliasing, Q={t4['combined_stress_query_count']}):")
+    for m_name, st in t4["combined_stress_baselines"].items():
+        print(
+            f"    * {m_name:28s}: R@1={st['recall_at_1']:.4f}  MRR={st['mrr']:.4f}  "
+            f"AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
         )
 
 

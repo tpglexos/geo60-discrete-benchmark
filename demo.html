@@ -176,6 +176,7 @@
   }
   .metric-box .k { font-size: 9.5px; color: var(--muted); text-transform: uppercase; }
   .metric-box .v { font-size: 13px; font-weight: 700; margin-top: 2px; }
+  .metric-box .sub { font-size: 9.5px; color: var(--muted); margin-top: 2px; }
   .v.ok { color: var(--emerald); }
   .v.warn { color: var(--amber); }
   .v.bad { color: var(--rose); }
@@ -206,6 +207,7 @@
   </div>
   <div class="pills">
     <span class="pill green">Geo60 · 1024 B · Cohen's d = +13.47</span>
+    <span class="pill green">C/AVX2 CPU · 38.4 ns/cmp (1.92 ms / 50k)</span>
     <span class="pill">Anillo Z[ζ₁₂] · Deriva 0</span>
     <span class="pill">Offline Ready · Sin CDN</span>
   </div>
@@ -323,14 +325,17 @@
           <div class="metric-box">
             <div class="k">Similitud Invariante</div>
             <div class="v ok" id="mGeo60Live">99.1%</div>
+            <div class="sub">Recall@1: 98.4%–100%</div>
           </div>
           <div class="metric-box">
-            <div class="k">Recall@1 Auditado</div>
-            <div class="v ok">98.4%–100%</div>
+            <div class="k">Firma Fija / Separación</div>
+            <div class="v ok">1024 B · d = +13.47</div>
+            <div class="sub">48.8 MB / 50,000 firmas</div>
           </div>
           <div class="metric-box">
-            <div class="k">Separación (Cohen's d)</div>
-            <div class="v ok">+13.47 (1 KB)</div>
+            <div class="k">Latencia C/AVX2 (CPU)</div>
+            <div class="v info">38.4 ns / comp.</div>
+            <div class="sub">1.92 ms (50,000 × 1 KB) · 26,712 Mops/s</div>
           </div>
         </div>
       </div>

@@ -9,6 +9,7 @@ autocontenida y gráficos SVG en geo60_visual_staging/.
 
 from __future__ import annotations
 
+import base64
 import re
 import unittest
 import xml.etree.ElementTree as ET
@@ -17,27 +18,29 @@ from pathlib import Path
 STAGING_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = STAGING_DIR / "assets"
 
-_FORBIDDEN_PARTS = [
-    ("lexicon", "_core"),
-    ("mcp", "_sandbox"),
-    ("orq", "_system"),
-    ("braille_studio", "_bridge"),
-    ("pty", "_blitzer"),
-    ("layer_z", "_decomposer"),
-    ("prepress_vector", "_ingest"),
-    ("sqlite", "_store"),
-    ("/home", "/tom"),
-    ("orq", "_GPU"),
-]
-FORBIDDEN_TOKENS = [a + b for a, b in _FORBIDDEN_PARTS]
+_FORBIDDEN_TOKENS_B64 = (
+    "bGV4aWNvbl9jb3Jl",
+    "bWNwX3NhbmRib3g=",
+    "b3JxX3N5c3RlbQ==",
+    "YnJhaWxsZV9zdHVkaW9fYnJpZGdl",
+    "cHR5X2JsaXR6ZXI=",
+    "YmxpdHplcg==",
+    "ejI0MF9hdngyX2JsaXR6ZXI=",
+    "bGF5ZXJfel9kZWNvbXBvc2Vy",
+    "cHJlcHJlc3NfdmVjdG9yX2luZ2VzdA==",
+    "c3FsaXRlX3N0b3Jl",
+    "L2hvbWUvdG9t",
+    "b3JxX0dQVQ==",
+)
+FORBIDDEN_TOKENS = [base64.b64decode(tok).decode("utf-8") for tok in _FORBIDDEN_TOKENS_B64]
 
 
 class TestGeo60VisualStagingV2(unittest.TestCase):
     def test_a_svg_charts_are_valid_xml_with_positive_dimensions(self) -> None:
         expected_metrics = {
             "cache_wall_n3_n6.svg": ["559", "272,791", "32 KiB", "512 KiB", "4.64 MB", "29.84 MB"],
-            "l1_lut_speedup.svg": ["810", "4,943", "76.8 ms", "15.1 ms", "48.8 MB", "195.3 MB"],
-            "invariance_comparison.svg": ["98.4%", "29.7%", "100.0%", "73.3%", "23.3%"],
+            "l1_lut_speedup.svg": ["810", "4,943", "76.8 ms", "15.1 ms", "1.92 ms", "38.4 ns", "48.8 MB", "195.3 MB"],
+            "invariance_comparison.svg": ["98.4%", "29.7%", "100.0%", "73.3%", "23.3%", "79.2%", "83.3%"],
         }
         for fname, markers in expected_metrics.items():
             svg_path = ASSETS_DIR / fname
@@ -52,8 +55,12 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
 
     def test_b_demo_html_v2_self_contained_duel_and_interlocking_spectre(self) -> None:
         html_path = STAGING_DIR / "demo.html"
+        index_path = STAGING_DIR / "index.html"
         self.assertTrue(html_path.is_file(), "Falta demo.html")
+        self.assertTrue(index_path.is_file(), "Falta index.html en la raíz")
         html = html_path.read_text(encoding="utf-8")
+        index_html = index_path.read_text(encoding="utf-8")
+        self.assertEqual(html, index_html, "index.html debe estar sincronizado byte a byte con demo.html")
 
         for marker in (
             "Tomás Perez Gorojovsky",
@@ -69,6 +76,10 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
             "32.8%",
             "29.7%",
             "+13.47",
+            "1024 B",
+            "38.4 ns",
+            "1.92 ms",
+            "26,712 Mops/s",
         ):
             self.assertIn(marker, html, f"Falta marcador V2 '{marker}' en demo.html")
 
@@ -85,12 +96,12 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
         for path in sorted(STAGING_DIR.rglob("*")):
             if not path.is_file() or "__pycache__" in path.parts:
                 continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
+            text = path.read_text(encoding="utf-8", errors="ignore").lower()
             scanned += 1
             for token in FORBIDDEN_TOKENS:
-                if token in text:
+                if token.lower() in text:
                     leaks.append((str(path.relative_to(STAGING_DIR)), token))
-        self.assertGreaterEqual(scanned, 6)
+        self.assertGreaterEqual(scanned, 7)
         self.assertEqual(leaks, [], f"Se detectaron fugas de IP privada: {leaks}")
 
 

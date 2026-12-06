@@ -5,14 +5,32 @@
 **Semilla determinista:** `seed=42`
 **Hardware y software de referencia:** AMD Ryzen 7 5700X (8 núcleos: L1d 32 KiB/core, L2 512 KiB/core, L3 32 MiB) · Python `3.12.3` · OpenCV `4.13.0` · NumPy `2.4.3` · Linux `x86_64` (CPU-Only, 1 hilo en mediciones de latencia)
 
-## Sello criptográfico de integridad del reporte JSON original
+## Sello criptográfico de integridad del reporte JSON original y artefactos públicos
 
 - **Algoritmo:** `SHA-256`
-- **Artefacto sellado:** `geo60_benchmark_report.json` (corrida íntegra de los 5 experimentos)
-- **Digest SHA-256:**
+- **Artefacto sellado (corrida íntegra de los 5 experimentos):** `geo60_benchmark_report.json`
+- **Digest SHA-256 original:**
   ```text
   be942efb79617ce972eb4f0f7d9ebbc45577f2ca59a1f002cadf2ef745aec454
   ```
+- **Digest SHA-256 de la matriz determinista de baselines públicos (`Prueba 3`, incluye Fourier 2D, PCA-32×32 e `int8` 1024 B):**
+  ```text
+  aafe3d77500b9bf01267fa97c362ed385bb9b529d81b817e6fc41b523db1cd23
+  ```
+- **Digest SHA-256 del bloque de estrés angular fuera de $C_{12}$ (`Prueba 4`: $17^\circ, 23^\circ, C_5=72^\circ$, escala $0.75\times\text{--}1.35\times$, traslación y aliasing):**
+  ```text
+  651c2a0f3dcbc6bf6980bd61cdcb8da3d66d6f507975e45d11831e211ead1c6c
+  ```
+
+| Artefacto público verificado | Digest `SHA-256` |
+|---|---|
+| `run_reproducible_bench.py` | `3bb51a6507cf8da83ac04114df9f93e762f02829269ec96b95dd80cc2ae785c2` |
+| `generate_charts.py` | `852cd15a1d8003785afb9983885641d7b299a9edfda2b672f5f2bec04fe89088` |
+| `demo.html` | `864a24647c92ae47d3d565d3c0069831bd98ce9aed11f17f586340e93ec27495` |
+| `index.html` (idéntico a `demo.html`) | `864a24647c92ae47d3d565d3c0069831bd98ce9aed11f17f586340e93ec27495` |
+| `assets/cache_wall_n3_n6.svg` | `c1d1854c0bb4a137b677b2637aa60e03842dbc3dd2389ec04c948bfffea9afea` |
+| `assets/l1_lut_speedup.svg` | `ef4af23154921b338f0a87e2ab69d319352ce667ce5af5006cca0ddf803f8f9f` |
+| `assets/invariance_comparison.svg` | `a4290f5f0c4505436c939d356fdff892751ff425b1d7324b7060ddd3e26e0e40` |
 
 ---
 
@@ -71,6 +89,31 @@
 | Hu Moments (`f64`) | 56 B | 0.2333 | 0.3847 | 0.6111 | +0.1195 | +0.4507 |
 | ORB + BFMatcher | 3448 B | 0.7333 | 0.8528 | 1.0000 | +0.3319 | +3.1522 |
 | Dense 32x32 (`f32`) | 4096 B | 0.7333 | 0.7969 | 0.8733 | +0.1951 | +2.1022 |
+
+### 6. Endurecimiento de baselines públicos reproducibles (`Fourier 2D`, `PCA-32x32` y `Dense int8 1024 B`, `12` arquetipos)
+
+Resultados reproducibles localmente con `python3 run_reproducible_bench.py` (`SHA-256`: `aafe3d77500b9bf01267fa97c362ed385bb9b529d81b817e6fc41b523db1cd23`):
+
+| Régimen | Método | Bytes/Activo | Recall@1 | MRR | ROC-AUC | Margen (`mu_pos - mu_neg`) | Cohen's d |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Escala extrema (`Q = 48`) | Fourier 2D Contour (`f32`) | 256 B | 1.0000 | 1.0000 | 0.9973 | +0.0556 | +1.0201 |
+| Escala extrema (`Q = 48`) | Dense 32×32 `int8` (igualdad 1 KB) | 1024 B | 1.0000 | 1.0000 | 1.0000 | +0.3270 | +2.0604 |
+| Escala extrema (`Q = 48`) | PCA-32×32 (`f32`) | 4096 B | 0.8125 | 0.8569 | 0.9216 | +0.2601 | +1.8172 |
+| Rotación arbitraria (`Q = 48`) | Fourier 2D Contour (`f32`) | 256 B | 1.0000 | 1.0000 | 1.0000 | +0.0565 | +1.0348 |
+| Rotación arbitraria (`Q = 48`) | Dense 32×32 `int8` (igualdad 1 KB) | 1024 B | 0.3542 | 0.5003 | 0.7061 | +0.1200 | +0.7568 |
+| Rotación arbitraria (`Q = 48`) | PCA-32×32 (`f32`) | 4096 B | 0.7917 | 0.8328 | 0.9184 | +0.2500 | +1.6910 |
+| Negativos difíciles (`Q = 24`) | Fourier 2D Contour (`f32`) | 256 B | 1.0000 | 1.0000 | 1.0000 | +0.0199 | +7.3707 |
+| Negativos difíciles (`Q = 24`) | Dense 32×32 `int8` (igualdad 1 KB) | 1024 B | 0.7083 | 0.7729 | 0.8438 | +0.1823 | +1.8209 |
+| Negativos difíciles (`Q = 24`) | PCA-32×32 (`f32`) | 4096 B | 0.8333 | 0.8653 | 0.9236 | +0.2114 | +2.1527 |
+
+### 7. Estrés angular fuera de $C_{12}$ (`Prueba 4`: $17^\circ, 23^\circ, C_5=72^\circ$, escala $0.75\times\text{--}1.35\times$, traslación y aliasing)
+
+Resultados deterministas (`SHA-256`: `651c2a0f3dcbc6bf6980bd61cdcb8da3d66d6f507975e45d11831e211ead1c6c`):
+- **Resolución $\mathbb{Z}_{240}$ ($\Delta\theta = 1.5^\circ$):** error máximo en barrido continuo de 36.000 ángulos = `0.7500°` (media `0.3750°`). Exacto (`0.00°`) en $C_5 = 72^\circ$ (`48/240`, `star_5` corr. cíclica `0.9997`), $C_8 = 45^\circ$ (`30/240`) y $C_{12} = 30^\circ$ (`20/240`); acotado en `17°` (`11/240`, `+0.50°`, corr. raster `0.9893`) y `23°` (`15/240`, `+0.50°`, corr. raster `0.9951`).
+- **Estrés rasterizado combinado (`Q = 48`):** `Hu Moments` `R@1 = 0.2500` (`d = +1.47`), `Dense 32x32 f32` `0.3958` (`d = +0.90`), `Dense 32x32 int8 (1024 B)` `0.3958` (`d = +0.90`), `ORB` `0.5208` (`d = +2.04`), `PCA-32x32` `0.8333` (`d = +1.57`), `Fourier 2D` `1.0000` (`margin = +0.0563`, `d = +1.03`).
+
+- **PCA-32×32 (`4096 B`):** alinea bien figuras asimétricas, pero su tensor de inercia se vuelve isotrópico ($\lambda_1 \approx \lambda_2$) en siluetas con simetría rotacional $C_n$ ($n \ge 3$), degradando `Recall@1` a `0.7917–0.8333` con `4×` más RAM que Geo60.
+- **Fourier 2D sobre contorno (`256 B`):** invariante exacto sobre un contorno externo simple, pero concentra su energía en $|F_1|$ (margen coseno comprimido a `+0.0199` en estrella vs. pentágono y `d = +1.03` en rotación frente a `+0.4325` / `d = +13.47` en Geo60) y no captura huecos internos.
 
 ---
 
@@ -143,14 +186,17 @@
 | `Z_240` | `LUT[256]` (`cv2.LUT`, L1d) | 256 B | 0.8028 | 0.8606 | 0.8607 | 1245.64 | 1.64x |
 | `Z_240` | `LUT[256]` (NumPy gather, L1d) | 256 B | 2.4231 | 2.4864 | 2.4868 | 412.69 | 0.54x |
 
-### 5A.2. Búsqueda en catálogo `N = 50,000` firmas de 1 KB (`LUT[256]` vs. `int16` previo vs. Dense `float32`)
+### 5A.2. Búsqueda en catálogo `N = 50,000` firmas de 1 KB (`LUT[256]`, SIMD y Kernel Nativo C/AVX2 vs. Dense `float32`)
 
-| Método | RAM (MB) | Ahorro RAM | p50 (ms) | p95 (ms) | p99 (ms) | Throughput (Mops/s) | QPS | Speedup vs Geo60 previo |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Geo60 previo (`int16` modular) | 48.828 | 4.00x | 76.797 | 87.794 | 89.329 | 666.7 | 13.0 | 1.00x |
-| Geo60 `LUT[256]` (`uint8`, sin DIV) | 48.828 | 4.00x | 30.970 | 31.903 | 31.907 | 1653.2 | 32.3 | 2.48x |
-| Geo60 `uint8` branchless SIMD (sin DIV) | 48.828 | 4.00x | 15.124 | 15.934 | 16.018 | 3385.4 | 66.1 | 5.08x |
-| Dense 32x32 `float32` (BLAS SGEMM) | 195.312 | 1.00x | 6.389 | 8.657 | 8.692 | 8013.9 | 156.5 | 12.02x |
+| Método | RAM (MB) | Ahorro RAM | p50 (ms) | Latencia / comp. | p95 (ms) | p99 (ms) | Throughput (Mops/s) | QPS | Speedup vs Geo60 previo |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Geo60 previo (`int16` modular) | 48.828 | 4.00x | 76.797 | 1,535.9 ns | 87.794 | 89.329 | 666.7 | 13.0 | 1.00x |
+| Geo60 `LUT[256]` (`uint8`, sin DIV) | 48.828 | 4.00x | 30.970 | 619.4 ns | 31.903 | 31.907 | 1653.2 | 32.3 | 2.48x |
+| Geo60 `uint8` branchless SIMD (sin DIV) | 48.828 | 4.00x | 15.124 | 302.5 ns | 15.934 | 16.018 | 3385.4 | 66.1 | 5.08x |
+| Vector cuantizado `int8` (`1024 B`, misma RAM) | 48.828 | 4.00x | 7.797 | 155.9 ns | 7.938 | 7.942 | 6566.3 | 128.2 | 9.85x |
+| Dense 32x32 `float32` (BLAS SGEMM) | 195.312 | 1.00x | 6.389 | 127.8 ns | 8.657 | 8.692 | 8013.9 | 156.5 | 12.02x |
+| **Geo60 C/AVX2 nativo (`1 KB u8`, score batch)** | **48.828** | **4.00x** | **1.970** | **39.4 ns** | **2.497** | **2.586** | **25988.1** | **507.6** | **38.98x** |
+| **Geo60 C/AVX2 nativo (`1 KB u8`, top-1 fusionado)** | **48.828** | **4.00x** | **1.917** | **38.4 ns** | **2.503** | **2.543** | **26712.4** | **521.7** | **40.07x** |
 
 ### 5B. Generaciones aperiódicas `N_3 -> N_6` — Topología Pura $\mathbb{Z}[\zeta_{12}]$ vs. Polígonos `float32` vs. Rendering SDF
 

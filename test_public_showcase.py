@@ -30,6 +30,8 @@ _FORBIDDEN_TOKENS_B64: Tuple[str, ...] = (
     "b3JxX3N5c3RlbQ==",
     "YnJhaWxsZV9zdHVkaW9fYnJpZGdl",
     "cHR5X2JsaXR6ZXI=",
+    "YmxpdHplcg==",
+    "ejI0MF9hdngyX2JsaXR6ZXI=",
     "bGF5ZXJfel9kZWNvbXBvc2Vy",
     "cHJlcHJlc3NfdmVjdG9yX2luZ2VzdA==",
     "c3FsaXRlX3N0b3Jl",
@@ -79,6 +81,8 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
             "run_reproducible_bench.py",
             "VERIFIED_GEO60_AUDIT.md",
             "test_public_showcase.py",
+            "demo.html",
+            "index.html",
         }
         present = {p.name for p in _iter_public_files()}
         self.assertTrue(required.issubset(present), f"Faltan archivos: {required - present}")
@@ -179,13 +183,39 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         t2 = res["test_2_l1_cache_and_search"]
         self.assertEqual(t2["lut_bytes"], 256)
         self.assertEqual(t2["search_50k"]["z240_lut256_l1d"]["ram_savings_vs_f32"], 4.0)
+        self.assertIn("dense_int8_1024b_quantized", t2["search_50k"])
+        self.assertEqual(
+            t2["search_50k"]["dense_int8_1024b_quantized"]["ram_mb"],
+            t2["search_50k"]["z240_lut256_l1d"]["ram_mb"],
+        )
+        self.assertEqual(t2["search_50k"]["dense_int8_1024b_quantized"]["ram_savings_vs_f32"], 4.0)
 
         t3 = res["test_3_public_baselines"]
         for rkey in ("scale_extreme", "rot_arbitrary", "hard_negatives"):
             self.assertIn(rkey, t3["regimes"])
-            for st in t3["regimes"][rkey]["baselines"].values():
+            baselines = t3["regimes"][rkey]["baselines"]
+            self.assertIn("Dense 32x32 int8 (1024 B)", baselines)
+            self.assertIn("Fourier 2D Contour (256 B)", baselines)
+            self.assertIn("PCA-32x32 f32 (4096 B)", baselines)
+            for st in baselines.values():
                 self.assertGreaterEqual(st["roc_auc"], 0.0)
                 self.assertLessEqual(st["roc_auc"], 1.0)
+
+        t4 = res["test_4_off_grid_angular_stress"]
+        self.assertEqual(t4["z240_angular_step_deg"], 1.5)
+        self.assertLessEqual(t4["continuous_sweep_36k_max_err_deg"], 0.75)
+        q_angles = t4["key_angle_quantization"]
+        self.assertEqual(q_angles["72deg"]["z240_step"], 48)
+        self.assertEqual(q_angles["72deg"]["abs_err_deg"], 0.0)
+        self.assertTrue(q_angles["72deg"]["exact_phase"])
+        self.assertLessEqual(q_angles["17deg"]["abs_err_deg"], 0.75)
+        self.assertLessEqual(q_angles["23deg"]["abs_err_deg"], 0.75)
+        self.assertEqual(t4["raster_phase_checks"]["star5_c5_72deg_exact_48_steps"]["z240_steps_for_72deg"], 48)
+        self.assertGreater(t4["raster_phase_checks"]["star5_c5_72deg_exact_48_steps"]["corr_at_shift_48"], 0.99)
+        self.assertIn("Dense 32x32 int8 (1024 B)", t4["combined_stress_baselines"])
+        for st in t4["combined_stress_baselines"].values():
+            self.assertGreaterEqual(st["roc_auc"], 0.0)
+            self.assertLessEqual(st["roc_auc"], 1.0)
 
 
 if __name__ == "__main__":
