@@ -1,6 +1,5 @@
 # Geo60 — Aritmética Entera Exacta en $\mathbb{Z}[\zeta_{12}] \leftrightarrow \mathbb{Z}_{240}$ y Firmas Geométricas de 1024 Bytes en CPU
-
-[![DOI](https://zenodo.org/badge/github/1485864885.svg)](https://doi.org/10.5281/zenodo.24899324)
+https://doi.org/10.5281/zenodo.24901075
 
 **Autor:** Tomás Perez Gorojovsky
 **Licencia:** [MIT](LICENSE) (suite pública de verificación, baselines, gráficos, demo y benchmark C/AVX2) · **Codificador propietario:** ver [NOTICE.md](NOTICE.md)
