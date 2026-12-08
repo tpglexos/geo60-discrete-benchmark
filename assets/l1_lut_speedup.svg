@@ -2,21 +2,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="495" viewBox="0 0 920 495">
   <rect width="920" height="495" rx="12" fill="#0b0f17"/>
   <rect x="1" y="1" width="918" height="493" rx="11" fill="none" stroke="#253047" stroke-width="1.5"/>
-  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Aceleración L1 LUT (Sin DIV) y Ancho de Banda DRAM AVX2 (N = 50,000 × 1024)</text>
-  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Comparativa justa C/AVX2: Z₂₄₀ u8 (48.8 MiB) vs. int8 dot (48.8 MiB) vs. float32 (195.3 MiB, 4× tráfico DRAM)</text>
+  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Zero-DIV L1 LUT Speedup &amp; AVX2 DRAM Bandwidth (N = 50,000 × 1024)</text>
+  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Fair C/AVX2 comparison: Z₂₄₀ u8 (48.8 MiB) vs. int8 dot (48.8 MiB) vs. float32 (195.3 MiB, 4× DRAM traffic)</text>
   <rect x="32" y="86" width="376" height="366" rx="8" fill="#121826" stroke="#253047"/>
-  <text x="50" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">Throughput Modular Z₆₀ (Mops/s)</text>
-  <text x="50" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Sin DIV en hot loop (L1d 256 B)</text>
+  <text x="50" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">Z₆₀ Modular Throughput (Mops/s)</text>
+  <text x="50" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Zero DIV in hot loop (L1d 256 B)</text>
   <rect x="74" y="357.1" width="110" height="30.9" rx="6" fill="#fb7185" fill-opacity="0.88"/>
   <text x="129.0" y="347.1" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700">810 Mops/s</text>
-  <text x="129.0" y="408" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Con DIV (% m)</text>
+  <text x="129.0" y="408" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">With DIV (% m)</text>
   <rect x="246" y="199.3" width="110" height="188.7" rx="6" fill="#34d399" fill-opacity="0.88"/>
   <text x="301.0" y="189.3" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700">4,943 Mops/s (6.1×)</text>
-  <text x="301.0" y="408" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Sin DIV (L1)</text>
+  <text x="301.0" y="408" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Zero DIV (L1)</text>
   <line x1="52" y1="388" x2="388" y2="388" stroke="#253047" stroke-width="1.5"/>
   <rect x="428" y="86" width="460" height="366" rx="8" fill="#121826" stroke="#253047"/>
-  <text x="446" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">Búsqueda N = 50,000: Paridad RAM vs. float32</text>
-  <text x="446" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">avx2_bandwidth_bench.c (1 hilo CPU) · Latencia p50 (ms) y GB/s</text>
+  <text x="446" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">N = 50,000 Scan: RAM Parity vs. float32</text>
+  <text x="446" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">avx2_bandwidth_bench.c (1 CPU thread) · p50 latency (ms) &amp; GB/s</text>
   <rect x="448" y="204.2" width="92" height="183.8" rx="6" fill="#a78bfa" fill-opacity="0.90"/>
   <text x="494.0" y="196.2" text-anchor="middle" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">12.69 ms</text>
   <text x="494.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">NumPy SIMD u8</text>
@@ -34,6 +34,6 @@
   <text x="818.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">AVX2 int8 dot</text>
   <text x="818.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">48.8 MiB · 27.0 GB/s</text>
   <line x1="444" y1="388" x2="872" y2="388" stroke="#253047" stroke-width="1.5"/>
-  <text x="446" y="440" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Ganancia sobre f32 impulsada por mover 4× menos bytes desde DRAM/L3 (top-1 Z₂₄₀: 1.92 ms / 38.4 ns).</text>
-  <text x="892" y="481" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Geo60 Public Visual Suite · Tomás Perez Gorojovsky</text>
+  <text x="446" y="440" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Speedup over f32 driven by moving 4× fewer bytes from DRAM/L3 (Z₂₄₀ fused top-1: 1.92 ms / 38.4 ns).</text>
+  <text x="892" y="481" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Geo60 Public Benchmark Suite · Tomás Perez Gorojovsky</text>
 </svg>

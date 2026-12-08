@@ -2,8 +2,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="500" viewBox="0 0 920 500">
   <rect width="920" height="500" rx="12" fill="#0b0f17"/>
   <rect x="1" y="1" width="918" height="498" rx="11" fill="none" stroke="#253047" stroke-width="1.5"/>
-  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Muro de Caché (N₃ → N₆): Enteros Z[ζ₁₂] vs. Polígonos float32</text>
-  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Huella de memoria en escala logarítmica para 559 → 272,791 teselas Spectre (umbrales L1d 32 KiB y L2 512 KiB)</text>
+  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Cache Wall (N₃ → N₆): Exact Z[ζ₁₂] Integers vs. float32 Polygons</text>
+  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Log-scale memory footprint for 559 → 272,791 Spectre tiles (L1d 32 KiB and L2 512 KiB thresholds)</text>
   <rect x="92" y="92" width="780" height="326" rx="8" fill="#121826" stroke="#253047"/>
   <line x1="92" y1="394.7" x2="872" y2="394.7" stroke="#1e293b" stroke-width="1"/>
   <text x="82" y="398.7" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">8 KB</text>
@@ -19,10 +19,10 @@
   <text x="82" y="119.3" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">32 MB</text>
   <line x1="92" y1="348.1" x2="872" y2="348.1" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="7 5"/>
   <rect x="702" y="330.1" width="160" height="18" rx="4" fill="#0b0f17" stroke="#fbbf24" stroke-width="1"/>
-  <text x="782" y="343.1" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">Umbral L1d (32 KiB)</text>
+  <text x="782" y="343.1" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">L1d Limit (32 KiB)</text>
   <line x1="92" y1="255.0" x2="872" y2="255.0" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="7 5"/>
   <rect x="702" y="237.0" width="160" height="18" rx="4" fill="#0b0f17" stroke="#a78bfa" stroke-width="1"/>
-  <text x="782" y="250.0" text-anchor="middle" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">Umbral L2 (512 KiB)</text>
+  <text x="782" y="250.0" text-anchor="middle" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">L2 Limit (512 KiB)</text>
   <path d="M 162.0 326.4 L 375.3 256.8 L 588.7 187.3 L 802.0 117.6" fill="none" stroke="#fb7185" stroke-width="3"/>
   <path d="M 162.0 388.9 L 375.3 319.3 L 588.7 249.8 L 802.0 180.2" fill="none" stroke="#34d399" stroke-width="3"/>
   <text x="162.0" y="440" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">N₃</text>
@@ -51,8 +51,8 @@
   <text x="802.0" y="200.2" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700">4.64 MB</text>
   <rect x="110" y="106" width="268" height="52" rx="6" fill="#0b0f17" stroke="#253047"/>
   <line x1="122" y1="124" x2="148" y2="124" stroke="#fb7185" stroke-width="3"/>
-  <text x="156" y="128" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Polígonos float32 (6.4× más RAM)</text>
+  <text x="156" y="128" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">float32 Polygons (6.4× RAM)</text>
   <line x1="122" y1="144" x2="148" y2="144" stroke="#34d399" stroke-width="3"/>
-  <text x="156" y="148" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Enteros Z[ζ₁₂] (16 B/tesela)</text>
-  <text x="892" y="486" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Geo60 Public Visual Suite · Tomás Perez Gorojovsky</text>
+  <text x="156" y="148" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">Z[ζ₁₂] Integers (16 B/tile)</text>
+  <text x="892" y="486" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Geo60 Public Benchmark Suite · Tomás Perez Gorojovsky</text>
 </svg>

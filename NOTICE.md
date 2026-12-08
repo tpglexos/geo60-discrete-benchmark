@@ -1,25 +1,23 @@
-# NOTICE — Autoría y Propiedad Intelectual
+# NOTICE — Authorship & Intellectual Property
 
-**Autor y Titular de Derechos:** Tomás Perez Gorojovsky
-**Proyecto:** Geo60 / Aritmética Geométrica en $\mathbb{Z}[\zeta_{12}]$ y $\mathbb{Z}_{240}$
+**Author & Rights Holder:** Tomás Perez Gorojovsky  
+**Project:** Geo60 — Exact Integer Arithmetic in $\mathbb{Z}[\zeta_{12}]$ & $\mathbb{Z}_{240}$
 
 ---
 
-## 1. Componentes abiertos para auditoría técnica
+## 1. Open Components for Independent Technical Audit (MIT)
 
-Los archivos contenidos en este directorio público (`run_reproducible_bench.py`, `test_public_showcase.py`, `requirements.txt`, `README.md` y `VERIFIED_GEO60_AUDIT.md`) se distribuyen con el propósito de permitir la verificación independiente, reproducible y en CPU de:
+The files in this public directory (`run_reproducible_bench.py`, `avx2_bandwidth_bench.c`, `generate_charts.py`, `demo.html`, `index.html`, `test_public_showcase.py`, `test_visual_demo.py`, `requirements.txt`, `README.md`, `WRITEUP.md`, and `VERIFIED_GEO60_AUDIT.md`) are released under the [MIT License](LICENSE) to enable independent, reproducible, CPU-only verification of:
 
-- La aritmética entera exacta en $\mathbb{Z}[\zeta_{12}]$ y la ausencia de deriva numérica frente a `float32` y `float64`.
-- Las pruebas de rendimiento de aritmética modular sin instrucción `DIV` (`LUT[256]` en caché L1d y variantes SIMD `uint8` sin ramas) y su huella de memoria sobre catálogos sintéticos de 50.000 firmas.
-- La evaluación reproducible de baselines públicos estándar de la industria (Momentos de Hu, ORB + BFMatcher y embeddings densos `float32`) sobre arquetipos sintéticos y negativos difíciles.
+- Exact integer arithmetic in $\mathbb{Z}[\zeta_{12}]$ and zero numerical drift compared to incremental `float32` / `float64` matrix integration.
+- Zero-`DIV` modular arithmetic and branchless `uint8` circular L1 SIMD scanning (`avx2_bandwidth_bench.c` and L1d `LUT[256]`) over 50,000-signature catalogs (`48.828 MiB`).
+- Reproducible evaluation of opaque pre-encoded `1024 B uint8` signatures (`.npz`) against public industry baselines (Fourier Multi-Contour + Holes, Fourier 2D Contour, PCA-32×32, Dense `int8`/`float32`, ORB + BFMatcher, and Hu Moments).
 
-## 2. Propiedad intelectual reservada (Todos los derechos reservados)
+## 2. Reserved Intellectual Property (All Rights Reserved)
 
-No se concede licencia de uso comercial, redistribución ni ingeniería inversa sobre los componentes propietarios referenciados como caja negra en los reportes de auditoría, los cuales permanecen como propiedad intelectual exclusiva de **Tomás Perez Gorojovsky**:
+No commercial license, redistribution, or reverse-engineering rights are granted for the proprietary encoder referenced strictly as a black box in this repository, which remains the exclusive intellectual property of **Tomás Perez Gorojovsky**:
 
-- El motor propietario de codificación geométrica **Geo60** (normalización de fase, claves de proyección en $\mathbb{Z}_{240}$ y firmas compactas de 1024 bytes).
-- Las proyecciones hiperdimensionales (HDC) y codebooks propietarios asociados.
-- El códec espacial **Braille** y su pipeline acelerado nativo.
-- El motor de descomposición jerárquica de **Capas Z**, clasificación semántica de planos y extracción de grafos de concavidades.
+- The proprietary **Geo60** geometric encoding engine producing the opaque `1024 B uint8` signatures in $\mathbb{Z}_{240}$.
+- Associated proprietary projection, normalization, and hierarchical decomposition pipelines outside this public benchmark suite.
 
-Cualquier consulta sobre licenciamiento técnico, acceso al motor completo o colaboración de investigación debe dirigirse directamente a **Tomás Perez Gorojovsky**.
+For technical licensing, full-engine access, or research collaboration, please contact **Tomás Perez Gorojovsky** directly.
