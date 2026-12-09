@@ -1,0 +1,62 @@
+{
+  "schema_version": "geo60_pareto_50k_audit_v1",
+  "release": "v4.0.0",
+  "protocol": "Zero-shot MPEG-7 CE-Shape-1 Part B (1,400 queries) searched leave-one-out against N=50,000 catalog (1,400 MPEG-7 + 48,600 real system-font glyph distractors, 256x256 centered, seed=2026)",
+  "catalog_size": 50000,
+  "mpeg7_queries": 1400,
+  "distractors": 48600,
+  "unique_base_glyphs": 6000,
+  "seed": 2026,
+  "reproducibility_note": "The 50k distractor archive (~50 MB) is not uploaded due to the 25 MB GitHub file limit; distractor glyphs depend on locally installed system fonts. See generate_distractors_50k.py for the deterministic OpenCV Hershey fallback.",
+  "contenders": [
+    {
+      "method": "Geo60-512 (Plane 0 Only, Z_240 u8)",
+      "bytes": 512,
+      "top1_loo": 0.8800,
+      "bullseye_r40": 0.5310,
+      "avx2_ns_per_cmp_50k_median": 18.0
+    },
+    {
+      "method": "Geo60 v3 Tiered K=16 (512+512 B u8)",
+      "bytes": 1024,
+      "top1_loo": 0.8407,
+      "bullseye_r40": null,
+      "avx2_ns_per_cmp_50k_median": 20.9
+    },
+    {
+      "method": "Geo60 v3 Tiered K=64 (512+512 B u8)",
+      "bytes": 1024,
+      "top1_loo": 0.8329,
+      "bullseye_r40": 0.5255,
+      "avx2_ns_per_cmp_50k_median": null
+    },
+    {
+      "method": "Geo60 v3 Flat (1024 B u8, ablation ref)",
+      "bytes": 1024,
+      "top1_loo": 0.8329,
+      "bullseye_r40": 0.5099,
+      "avx2_ns_per_cmp_50k_median": 44.2
+    },
+    {
+      "method": "Fourier 2D Contour int8 (64 B i8)",
+      "bytes": 64,
+      "top1_loo": 0.8450,
+      "bullseye_r40": 0.4722,
+      "avx2_ns_per_cmp_50k_median": 1.5
+    },
+    {
+      "method": "Fourier Multi-Contour int8 (128 B i8)",
+      "bytes": 128,
+      "top1_loo": 0.7907,
+      "bullseye_r40": 0.4594,
+      "avx2_ns_per_cmp_50k_median": 2.5
+    },
+    {
+      "method": "Fourier Multi-Contour f32 (512 B f32)",
+      "bytes": 512,
+      "top1_loo": 0.7900,
+      "bullseye_r40": 0.4605,
+      "avx2_ns_per_cmp_50k_median": null
+    }
+  ]
+}

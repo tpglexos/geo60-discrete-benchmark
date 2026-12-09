@@ -2,8 +2,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
   <rect width="960" height="540" rx="12" fill="#0b0f17"/>
   <rect x="1" y="1" width="958" height="538" rx="11" fill="none" stroke="#253047" stroke-width="1.5"/>
-  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Live Benchmark Evaluation (v3.2.0 Audit · 36 Base + 24 Held-Out Shapes)</text>
-  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Recall@1 % (Paired Cluster Bootstrap 95% CIs): Geo60 v3 vs. Stabilized Hu, Fourier Multi-Contour, PCA-32×32 &amp; Dense int8</text>
+  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Live Benchmark Evaluation (v4.0.0 Geo60-512 · 36 Base + 24 Held-Out Shapes)</text>
+  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Recall@1 % (Paired Cluster Bootstrap 95% CIs): Geo60-512 (512 B u8) vs. Stabilized Hu, Fourier MC int8 (128 B), PCA-32×32 &amp; Dense int8</text>
   <rect x="68" y="94" width="860" height="320" rx="8" fill="#121826" stroke="#253047"/>
   <line x1="68" y1="414.0" x2="928" y2="414.0" stroke="#1e293b" stroke-width="1"/>
   <text x="58" y="418.0" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">0%</text>

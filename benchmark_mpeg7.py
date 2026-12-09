@@ -43,6 +43,7 @@ import numpy as np
 from run_reproducible_bench import (
     _fourier_2d_int8_vec,
     _fourier_2d_vec,
+    _fourier_mc_int8_vec,
     _fourier_multicontour_vec,
     _hu_vec,
     _pca_dense_vec,
@@ -189,16 +190,18 @@ def main() -> None:
 
     print(f"=== MPEG-7 CE-Shape-1 Part B Benchmark (N={n}, 70 classes x 20 instances) ===")
 
-    # 1. Geo60 v3 Dual-Plane distance matrices (D0 = Plane 0, D1 = Plane 1, D_total = D0 + D1)
+    # 1. Geo60-512 (Plane 0 Only, bytes 0..511 = v4.0.0 primary) & Geo60 v3 Flat (1024 B ablation ref)
+    #    Both are computed live from data/mpeg7_geo60_v3.npz so the Plane 1 ablation is 100% reproducible.
     d0_mat = z240_pairwise_l1(descs[:, :512])
     d1_mat = z240_pairwise_l1(descs[:, 512:])
     d_flat = d0_mat + d1_mat
-    g60_bull, g60_loo = eval_from_dist_matrix(d_flat, labels)
+    g60_512_bull, g60_512_loo = eval_from_dist_matrix(d0_mat, labels)
+    g60_flat_bull, g60_flat_loo = eval_from_dist_matrix(d_flat, labels)
 
     # 2. Dual-Plane Funnel Selectivity at N = 1,400 (K = 16, 40, 64, 128)
     print("\n[Dual-Plane Funnel Selectivity on MPEG-7 (N=1,400)]")
-    flat_bull_mean = float(np.mean(g60_bull))
-    flat_loo_mean = float(np.mean(g60_loo))
+    flat_bull_mean = float(np.mean(g60_flat_bull))
+    flat_loo_mean = float(np.mean(g60_flat_loo))
     for K in (16, 40, 64, 128):
         p0_has_nn_loo = 0
         p0_same_class_recall = 0.0
@@ -243,23 +246,30 @@ def main() -> None:
     # 3. Public CPU Baselines on exact same 1,400 masks
     hu_mat = np.vstack([_hu_vec(m) for m in masks])
     fmc_mat = np.vstack([_fourier_multicontour_vec(m) for m in masks])
+    fmc_i8_mat = np.vstack([_fourier_mc_int8_vec(m) for m in masks])
     f2d_mat = np.vstack([_fourier_2d_vec(m) for m in masks])
     f2d_i8_mat = np.vstack([_fourier_2d_int8_vec(m) for m in masks])
     pca_mat = np.vstack([_pca_dense_vec(m) for m in masks])
 
-    # Pairwise distances
+    def _i8_cos_dist(mat_i8: np.ndarray) -> np.ndarray:
+        mf = mat_i8.astype(np.float32)
+        mu = mf / np.maximum(1e-8, np.linalg.norm(mf, axis=1, keepdims=True))
+        return 1.0 - (mu @ mu.T).astype(np.float64)
+
     hu_dist = np.linalg.norm(hu_mat[:, None, :] - hu_mat[None, :, :], axis=2)
     fmc_dist = 1.0 - (fmc_mat @ fmc_mat.T).astype(np.float64)
+    fmc_i8_dist = _i8_cos_dist(fmc_i8_mat)
     f2d_dist = 1.0 - (f2d_mat @ f2d_mat.T).astype(np.float64)
-    f2d_i8_f = f2d_i8_mat.astype(np.float32)
-    f2d_i8_norms = np.maximum(1e-8, np.linalg.norm(f2d_i8_f, axis=1, keepdims=True))
-    f2d_i8_u = f2d_i8_f / f2d_i8_norms
-    f2d_i8_dist = 1.0 - (f2d_i8_u @ f2d_i8_u.T).astype(np.float64)
+    f2d_i8_dist = _i8_cos_dist(f2d_i8_mat)
     pca_dist = 1.0 - (pca_mat @ pca_mat.T).astype(np.float64)
 
-    results = [("Geo60 v3 Flat (1024 B u8)", g60_bull, g60_loo)]
+    results = [
+        ("Geo60-512 (v4.0.0 primary, 512 B u8)", g60_512_bull, g60_512_loo),
+        ("Geo60 v3 Flat (1024 B u8, ablation ref)", g60_flat_bull, g60_flat_loo),
+    ]
     for name, dm in (
         ("Fourier Multi-Contour + Holes (512 B f32)", fmc_dist),
+        ("Fourier Multi-Contour int8 (128 B i8)", fmc_i8_dist),
         ("Fourier 2D Contour (256 B f32)", f2d_dist),
         ("Fourier 2D Contour int8 (64 B i8)", f2d_i8_dist),
         ("PCA-32x32 (4096 B f32)", pca_dist),
@@ -268,25 +278,25 @@ def main() -> None:
         b, l = eval_from_dist_matrix(dm, labels)
         results.append((name, b, l))
 
-    print("\n[MPEG-7 CE-Shape-1 Part B Retrieval Results (70-Class Cluster Bootstrap 95% CI)]")
+    print("\n[MPEG-7 CE-Shape-1 Part B Retrieval Results (70-Class Cluster Bootstrap 95% CI vs Geo60-512)]")
     for name, b, l in results:
         b_lo, b_hi = class_bootstrap_ci(b, labels)
         l_lo, l_hi = class_bootstrap_ci(l, labels)
-        if name.startswith("Geo60"):
+        if name.startswith("Geo60-512"):
             print(
                 f"  * {name:42s} | Bullseye R@40={np.mean(b):.4f} [{b_lo:.4f}, {b_hi:.4f}] | "
-                f"Top-1 LOO={np.mean(l):.4f} [{l_lo:.4f}, {l_hi:.4f}]"
+                f"Top-1 LOO={np.mean(l):.4f} [{l_lo:.4f}, {l_hi:.4f}]  (primary)"
             )
         else:
-            pb = paired_class_bootstrap(g60_bull, b, labels)
-            pl = paired_class_bootstrap(g60_loo, l, labels)
+            pb = paired_class_bootstrap(g60_512_bull, b, labels)
+            pl = paired_class_bootstrap(g60_512_loo, l, labels)
             sb = "SIG" if pb["significant"] else "TIE"
             sl = "SIG" if pl["significant"] else "TIE"
             print(
                 f"  * {name:42s} | Bullseye R@40={np.mean(b):.4f} [{b_lo:.4f}, {b_hi:.4f}] "
-                f"(d_G60={pb['delta']:+.4f} [{pb['ci95_low']:+.4f},{pb['ci95_high']:+.4f}] {sb}) | "
+                f"(d_512={pb['delta']:+.4f} [{pb['ci95_low']:+.4f},{pb['ci95_high']:+.4f}] {sb}) | "
                 f"Top-1 LOO={np.mean(l):.4f} [{l_lo:.4f}, {l_hi:.4f}] "
-                f"(d_G60={pl['delta']:+.4f} [{pl['ci95_low']:+.4f},{pl['ci95_high']:+.4f}] {sl})"
+                f"(d_512={pl['delta']:+.4f} [{pl['ci95_low']:+.4f},{pl['ci95_high']:+.4f}] {sl})"
             )
 
     print(f"\nCompleted in {time.perf_counter() - t0:.2f}s")

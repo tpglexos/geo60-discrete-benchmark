@@ -2,8 +2,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="920" height="495" viewBox="0 0 920 495">
   <rect width="920" height="495" rx="12" fill="#0b0f17"/>
   <rect x="1" y="1" width="918" height="493" rx="11" fill="none" stroke="#253047" stroke-width="1.5"/>
-  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Zero-DIV L1 LUT Speedup &amp; Apples-to-Apples AVX2 Tiered K=16 Bandwidth</text>
-  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Fair C/AVX2 comparison (N = 50,000, 1 thread): Tiered K=16 vs. Flat across Z₂₄₀ u8, int8 dot, and float32 dot</text>
+  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Zero-DIV L1 LUT Speedup &amp; Taskset-Pinned AVX2 Throughput (N = 50,000)</text>
+  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">5-run median (taskset -c 0, 1 thread): Geo60-512 (512 B u8) vs. Compact int8 (64/128 B) &amp; float32</text>
   <rect x="32" y="86" width="376" height="366" rx="8" fill="#121826" stroke="#253047"/>
   <text x="50" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">Z₆₀ Modular Throughput (Mops/s)</text>
   <text x="50" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Zero DIV in hot loop (L1d 256 B)</text>
@@ -15,25 +15,25 @@
   <text x="301.0" y="408" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">Zero DIV (L1)</text>
   <line x1="52" y1="388" x2="388" y2="388" stroke="#253047" stroke-width="1.5"/>
   <rect x="428" y="86" width="460" height="366" rx="8" fill="#121826" stroke="#253047"/>
-  <text x="446" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">N = 50,000 Apples-to-Apples (Tiered K=16)</text>
-  <text x="446" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">avx2_bandwidth_bench.c (1 CPU thread) · p50 latency (ms) &amp; QPS</text>
-  <rect x="448" y="206.9" width="92" height="181.1" rx="6" fill="#fb7185" fill-opacity="0.90"/>
-  <text x="494.0" y="198.9" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">3.45 ms</text>
+  <text x="446" y="114" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700">N = 50,000 Scan (taskset -c 0 · 5-Run Median)</text>
+  <text x="446" y="132" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">avx2_bandwidth_bench.c · p50 latency (ms) &amp; QPS</text>
+  <rect x="448" y="205.3" width="92" height="182.7" rx="6" fill="#fb7185" fill-opacity="0.90"/>
+  <text x="494.0" y="197.3" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">3.48 ms</text>
   <text x="494.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Tiered f32 K16</text>
-  <text x="494.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">97.7 MiB · 290 QPS</text>
-  <rect x="556" y="271.4" width="92" height="116.6" rx="6" fill="#a78bfa" fill-opacity="0.90"/>
-  <text x="602.0" y="263.4" text-anchor="middle" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">2.22 ms</text>
-  <text x="602.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Flat Z₂₄₀ 1024</text>
-  <text x="602.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">48.8 MiB · 450 QPS</text>
-  <rect x="664" y="332.4" width="92" height="55.7" rx="6" fill="#34d399" fill-opacity="0.90"/>
-  <text x="710.0" y="324.4" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">1.06 ms</text>
-  <text x="710.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Tiered Z₂₄₀ K16</text>
-  <text x="710.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">24.4 MiB · 941 QPS</text>
-  <rect x="772" y="339.2" width="92" height="48.8" rx="6" fill="#38bdf8" fill-opacity="0.90"/>
-  <text x="818.0" y="331.2" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">0.93 ms</text>
-  <text x="818.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Tiered int8 K16</text>
-  <text x="818.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">24.4 MiB · 1,078 QPS</text>
+  <text x="494.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">97.7 MiB · 288 QPS</text>
+  <rect x="556" y="272.0" width="92" height="116.0" rx="6" fill="#a78bfa" fill-opacity="0.90"/>
+  <text x="602.0" y="264.0" text-anchor="middle" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">2.21 ms</text>
+  <text x="602.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">v3 Flat 1024 B</text>
+  <text x="602.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">48.8 MiB · 452 QPS</text>
+  <rect x="664" y="340.8" width="92" height="47.2" rx="6" fill="#34d399" fill-opacity="0.90"/>
+  <text x="710.0" y="332.8" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">0.90 ms</text>
+  <text x="710.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Geo60-512 (P0)</text>
+  <text x="710.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">24.4 MiB · 1,114 QPS</text>
+  <rect x="772" y="374.0" width="92" height="14.0" rx="6" fill="#38bdf8" fill-opacity="0.90"/>
+  <text x="818.0" y="366.0" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700">0.12 ms</text>
+  <text x="818.0" y="407" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">FMC i8 (128 B)</text>
+  <text x="818.0" y="422" text-anchor="middle" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5">6.1 MiB · 8,124 QPS</text>
   <line x1="444" y1="388" x2="872" y2="388" stroke="#253047" stroke-width="1.5"/>
-  <text x="446" y="440" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.2">DRAM-bound N=200k (97.7 MiB &gt; L3): Z₂₄₀ 5.41 ms vs int8 5.00 ms (0.92×) vs f32 16.16 ms (2.99×).</text>
+  <text x="446" y="440" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.0">DRAM N=200k: Geo60-512 4.55 ms (220 QPS) vs Tiered f32 13.66 ms (73 QPS, 3.0×); F2D 64 B = 0.30 ms.</text>
   <text x="892" y="481" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Geo60 Public Benchmark Suite · Tomás Perez Gorojovsky</text>
 </svg>

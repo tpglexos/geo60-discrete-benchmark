@@ -1,43 +1,44 @@
-# Verified Geo60 Benchmark Audit (`VERIFIED_GEO60_AUDIT` — Release `v3.2.0`)
+# Verified Geo60 Benchmark Audit (`VERIFIED_GEO60_AUDIT` — Release `v4.0.0` `Geo60-512`)
 
 **Author:** Tomás Perez Gorojovsky  
-**Release:** `v3.2.0` (Pareto Frontier with `Fourier 2D int8 (64 B)` · Real `N=50,000` Distractor Funnel · MPEG-7 CE-Shape-1 `N=1,400` · Paired-CI Occlusion Curve)  
+**Release:** `v4.0.0` (`Geo60-512` Single-Plane `512 B uint8` · `Plane 1` Ablation `v3 → v4` · Real `N=50,000` Pareto Leader · `taskset -c 0` 5-Run Medians)  
 **Audited Run Date (UTC):** `2026-12-08`  
 **Deterministic Seed:** `seed=42` (base catalog) · `seed=1337` (`held_out_organic`) · `seed=2026` (`N=50,000` distractors)  
-**Reference Hardware & Software:** AMD Ryzen 7 5700X (8 cores: L1d 32 KiB/core, L2 512 KiB/core, L3 32 MiB) · Python `3.12.3` · OpenCV `4.13.0` · NumPy `2.4.3` · Linux `x86_64` (CPU-Only, 1 thread for latency benchmarks)
+**Reference Hardware & Software:** AMD Ryzen 7 5700X (8 cores: L1d 32 KiB/core, L2 512 KiB/core, L3 32 MiB) · Python `3.12.3` · OpenCV `4.13.0` · NumPy `2.4.3` · Linux `x86_64` (CPU-Only, `taskset -c 0` 1 thread for latency benchmarks)
 
 ---
 
 ## 1. Cryptographic Integrity Seal (`SHA-256` Digests)
 
-All `.npz` datasets below contain opaque pre-encoded `1024 B uint8` signatures in $\mathbb{Z}_{240}$ (`[0..239]`, partitioned into `Plane 0` `512 B` + `Plane 1` `512 B`) evaluated live with zero hardcoded metrics by [`run_reproducible_bench.py`](run_reproducible_bench.py) and [`benchmark_mpeg7.py`](benchmark_mpeg7.py):
+All `.npz` datasets below contain opaque pre-encoded `uint8` signatures in $\mathbb{Z}_{240}$ (`[0..239]`) evaluated live with zero hardcoded metrics by [`run_reproducible_bench.py`](run_reproducible_bench.py) and [`benchmark_mpeg7.py`](benchmark_mpeg7.py). Keeping both planes (`0..511` = `Geo60-512`, `0..1023` = `v3` ablation ref) in the `.npz` archives keeps the `Plane 1` ablation 100% reproducible from a single file:
 
 - **Historical v1 Baseline Seal (`geo60_benchmark_report.json`):** `be942efb79617ce972eb4f0f7d9ebbc45577f2ca59a1f002cadf2ef745aec454`
 
-| Public Verified Artifact (`v3.2.0` Release) | `SHA-256` Digest |
+| Public Verified Artifact (`v4.0.0` Release) | `SHA-256` Digest |
 |---|---|
 | `data/geo60_eval_signatures.npz` | `63b1949c3aeb842101774112eb24997ac495415840a293f852653b021266bdbc` |
 | `data/geo60_heldout_signatures.npz` | `dc2a5824e6104edd8ad4f336bf8b6138b8bc9615cabb0cfa6f4d28346fd1d874` |
 | `data/mpeg7_geo60_v3.npz` | `203926d76931cc47cd3da14df1b4871e524f83b720aca7b184c6ed55ef4b6d05` |
 | `data/funnel_50k_audit.json` | `1c5e7e2ef8d0467e922d1579dc3b06095a2d9e3575ab488f2263d1b6889d160c` |
+| `data/pareto_50k_audit.json` | `8dac9c2e35754423c7152595d4f25b968b0e6a6e0cf2749afe4ea780f22470a6` |
 | `LICENSE` (MIT) | `68512a2ce547eeecaa9f174087010b48b61f8be1b366070842b61ea39e8427d8` |
 | `requirements.txt` | `0e4bfdff91b63667aa23ed89bf8893e8cb03cbf1410ee8b98915882eed9d09fc` |
-| `avx2_bandwidth_bench.c` | `9d8f5f39d3fe5098c6ae0b981c16b42f3ac46d52c2a45c978430b443412bb536` |
-| `run_reproducible_bench.py` | `d7b585ffb0282f3506c6d5982c045c5735db5a6fa77a657bc0932ae9840d49cd` |
-| `benchmark_mpeg7.py` | `2e05f6cd86d9fa05e901b8d8632d3e86560a1766b79b1288042c1a5ed672b2af` |
+| `avx2_bandwidth_bench.c` | `5e0ca1b9f57b7d40d081361c9523ac364e4388cd583246955d37548ff4463dbc` |
+| `run_reproducible_bench.py` | `fa571c1d45db824a5277323535d1c4d59f7df900b87276b8e6b54585397cf512` |
+| `benchmark_mpeg7.py` | `6f07f022ee87419145c899879a4ab0f579dc3224ea5abcd9ea5e5cdf9f780485` |
 | `generate_distractors_50k.py` | `26c5a0ab1e00f693a424c7a7ef5911035354e689a781ec2df5b74a9a9dd040e0` |
-| `generate_charts.py` | `17aca06ca9a62183afc572be08a13b5e79f7f1728d80e4da651dd9ec58912716` |
-| `README.md` | `8ba374f4dcaf8b711ed8ae8a8bb4372d47c7088ada4a39299a02f15d0e8987a9` |
+| `generate_charts.py` | `ad6cb0a6c2887103b5cc7c5b423930f6caef7bba0e0f5ef6b3781baf3977fbe4` |
+| `README.md` | `aae2464efc304808465bd70e19d40b7165926079b1cb57a28d475c14f5be3d91` |
 | `WRITEUP.md` | `e2e1ce41db52b55b83e76c02146ed97389c02c6a3c23ab94f8dfd3228c3f5bf6` |
 | `NOTICE.md` | `8d731a48f0287b94443a2e100d9b2208e0608ce63ac57f9fcfb68b52bede974f` |
 | `demo.html` | `adfb063f0955f68fd5f6435071761ba09a96b6b09028e7bfa06d78a836db15c6` |
 | `index.html` (byte-identical mirror of `demo.html`) | `adfb063f0955f68fd5f6435071761ba09a96b6b09028e7bfa06d78a836db15c6` |
 | `assets/cache_wall_n3_n6.svg` | `4981fce6eace52385580055a4a449e9df3857aaf20147a771840f85cce786041` |
-| `assets/l1_lut_speedup.svg` | `fd16b3777a07f5bf50ca6471b293d5adfebe9fa593c12497c1684f9483121400` |
-| `assets/invariance_comparison.svg` | `8773f6513346382b5a3821f49997fab0a58889325f048d8921d470ccade6ea9c` |
-| `assets/mpeg7_benchmark.svg` | `3a1542709bb6ea0d29a51e5311de2aa9d3610373080db37771a4c5ea0bf55d67` |
-| `assets/occlusion_curve.svg` | `b71f0424ad6eec4434e2c1d9d785fc96f4cca44b2386df25d6721d4483270a65` |
-| `assets/pareto_frontier.svg` | `3c9a942b05624e2907f97a93c63db223e20f12f9d2c2a56c8edd4563621ccb11` |
+| `assets/l1_lut_speedup.svg` | `8dfd614a75ff16e77abd0fb973044fbc789b29ba36bf2f0bfd82d009785b2352` |
+| `assets/invariance_comparison.svg` | `477928811c70fbe48342dbe7885da1d480413e7108577c7d3723bd96cdc9138a` |
+| `assets/mpeg7_benchmark.svg` | `9bf4a1330ca805ff263f7e1b6474516911f217a27342452cf6a0f4b0104174cd` |
+| `assets/occlusion_curve.svg` | `5fa3400233a1883fd52053b12384c338846a5efc1635dc6889322245a2779750` |
+| `assets/pareto_frontier.svg` | `835669ea98d4400fa32a8147692f05f2170dbbd95c0decabb16c2f3b5523c682` |
 | `assets/z240_circle_comparison.svg` | `7e020cc3648cd2d436d34c31a6ae3d802ed255aa1c9d144391b367bdbfafd312` |
 
 ---
@@ -50,64 +51,84 @@ All `.npz` datasets below contain opaque pre-encoded `1024 B uint8` signatures i
 
 ---
 
-## 3. Apples-to-Apples C/AVX2 Search Throughput (`N = 50,000` L3 & `N = 200,000` DRAM, 1 CPU Thread)
+## 3. Taskset-Pinned C/AVX2 Search Throughput (`taskset -c 0`, 5 Independent Runs, Median `[min, max]`)
 
-All QPS measure pre-indexed catalog search (`gcc -O3 -march=native -mavx2 -Wall -Wextra`, `Z_240 err = 0`, `int8 err = 0`, `float32 max_abs_err <= 3.40e-06`, `Tiered K=16 parity err = 0`):
+Compiled with `gcc -O3 -march=native -mavx2 -Wall -Wextra avx2_bandwidth_bench.c -o /tmp/avx2_bandwidth_bench -lm` (`Z_240 err = 0`, `int8 err = 0`, `float32 max_abs_err <= 3.40e-06`). All QPS measure matching over pre-indexed catalogs:
 
-| Scale & Regime | Mode & Kernel | Active Footprint | p50 (ms) | `ns / cmp` | p95 / p99 (ms) | QPS | Effective BW |
-|---|---|---:|---:|---:|---|---:|---:|
-| **`N = 50,000`** (L3) | `Flat` **`int8` 64 B (`F2D int8`)** | **3.052 MiB** | **0.069** | **1.4 ns** | `0.079 / 0.089` | **14,521.1** | **46.47 GB/s** |
-| **`N = 50,000`** (L3) | `Tiered K=16` **`Z_240` (`512+512 B u8`)** | **24.422 MiB** | **0.856** | **17.1 ns** | `1.106 / 1.116` | **1,168.3** | **29.92 GB/s** |
-| **`N = 50,000`** (L3) | `Tiered K=16` `int8` (`512+512 B i8`) | 24.422 MiB | 0.879 | 17.6 ns | `1.065 / 1.095` | 1,137.3 | 29.12 GB/s |
-| **`N = 50,000`** (DRAM) | `Tiered K=16` `f32` (`2048+2048 B f32`) | 97.688 MiB | 3.485 | 69.7 ns | `3.993 / 4.074` | 286.9 | 29.39 GB/s |
-| **`N = 50,000`** (DRAM) | `Flat` `Z_240` / `int8` / `f32` (`D=1024`) | `48.8 / 48.8 / 195.3 MiB` | `2.842 / 2.031 / 6.888` | `56.8 / 40.6 / 137.8` | — | `352 / 492 / 145` | `18.0 / 25.2 / 29.7 GB/s` |
-| **`N = 200,000`** (L3) | `Flat` **`int8` 64 B (`F2D int8`)** | **12.207 MiB** | **0.269** | **1.3 ns** | `0.274 / 0.274` | **3,713.1** | **47.53 GB/s** |
-| **`N = 200,000`** (DRAM) | `Tiered K=16` **`Z_240` (`512+512 B u8`)** | **97.664 MiB** | **4.425** | **22.1 ns** | `4.838 / 5.104` | **226.0** | **23.14 GB/s** |
-| **`N = 200,000`** (DRAM) | `Tiered K=16` `int8` (`512+512 B i8`) | 97.664 MiB | 4.089 | 20.4 ns | `4.433 / 4.543` | 244.5 | 25.04 GB/s |
-| **`N = 200,000`** (DRAM) | `Tiered K=16` `f32` (`2048+2048 B f32`) | 390.656 MiB | 13.178 | 65.9 ns | `13.262 / 13.278` | 75.9 | 31.08 GB/s |
-| **`N = 200,000`** (DRAM) | `Flat` `Z_240` / `int8` / `f32` (`D=1024`) | `195.3 / 195.3 / 781.3 MiB` | `12.391 / 9.155 / 27.816` | `62.0 / 45.8 / 139.1` | — | `81 / 109 / 36` | `16.5 / 22.4 / 29.5 GB/s` |
+| Scale | Kernel | RAM Activa | `ms` median `[min, max]` | `ns/cmp` median `[min, max]` | `QPS` median `[min, max]` |
+|---|---|---:|---|---|---|
+| **`N = 50,000`** | `Flat int8 64 B (F2D)` | `3.052 MiB` | `0.073 [0.068, 0.099]` | `1.5 [1.4, 2.0]` | `13,729 [10,127, 14,667]` |
+| **`N = 50,000`** | `Flat int8 128 B (FMC)` | `6.104 MiB` | `0.123 [0.117, 0.152]` | `2.5 [2.3, 3.0]` | `8,124 [6,592, 8,560]` |
+| **`N = 50,000`** | **`Flat Z_240 512 B (Geo60-512)`** | **`24.414 MiB`** | **`0.898 [0.865, 1.073]`** | **`18.0 [17.3, 21.5]`** | **`1,114 [932, 1,156]`** |
+| **`N = 50,000`** | `Flat Z_240 1024 B (v3 abl.)` | `48.828 MiB` | `2.210 [2.152, 2.586]` | `44.2 [43.0, 51.7]` | `452 [387, 465]` |
+| **`N = 50,000`** | `Flat int8 1024 B` | `48.828 MiB` | `2.114 [2.032, 2.449]` | `42.3 [40.6, 49.0]` | `473 [408, 492]` |
+| **`N = 50,000`** | `Flat f32 4096 B` | `195.312 MiB` | `7.519 [6.763, 7.764]` | `150.4 [135.3, 155.3]` | `133 [129, 148]` |
+| **`N = 50,000`** | `Tiered Z_240 K=16` | `24.422 MiB` | `1.045 [0.929, 1.236]` | `20.9 [18.6, 24.7]` | `957 [809, 1,077]` |
+| **`N = 50,000`** | `Tiered int8 K=16` | `24.422 MiB` | `0.841 [0.792, 1.033]` | `16.8 [15.8, 20.7]` | `1,189 [968, 1,263]` |
+| **`N = 50,000`** | `Tiered f32 K=16` | `97.688 MiB` | `3.477 [3.375, 3.699]` | `69.5 [67.5, 74.0]` | `288 [270, 296]` |
+| **`N = 200,000`** | `Flat int8 64 B (F2D)` | `12.207 MiB` | `0.296 [0.292, 0.301]` | `1.5 [1.5, 1.5]` | `3,376 [3,320, 3,430]` |
+| **`N = 200,000`** | `Flat int8 128 B (FMC)` | `24.414 MiB` | `0.671 [0.616, 0.688]` | `3.4 [3.1, 3.4]` | `1,490 [1,454, 1,624]` |
+| **`N = 200,000`** | **`Flat Z_240 512 B (Geo60-512)`** | **`97.656 MiB`** | **`4.546 [4.505, 4.589]`** | **`22.7 [22.5, 22.9]`** | **`220 [218, 222]`** |
+| **`N = 200,000`** | `Flat Z_240 1024 B (v3 abl.)` | `195.312 MiB` | `9.449 [9.298, 9.686]` | `47.2 [46.5, 48.4]` | `106 [103, 108]` |
+| **`N = 200,000`** | `Flat int8 1024 B` | `195.312 MiB` | `9.187 [8.807, 9.707]` | `45.9 [44.0, 48.5]` | `109 [103, 114]` |
+| **`N = 200,000`** | `Flat f32 4096 B` | `781.250 MiB` | `28.771 [28.630, 29.308]` | `143.9 [143.1, 146.5]` | `35 [34, 35]` |
+| **`N = 200,000`** | `Tiered Z_240 K=16` | `97.664 MiB` | `4.548 [4.387, 5.214]` | `22.7 [21.9, 26.1]` | `220 [192, 228]` |
+| **`N = 200,000`** | `Tiered int8 K=16` | `97.664 MiB` | `4.208 [4.089, 4.215]` | `21.0 [20.4, 21.1]` | `238 [237, 245]` |
+| **`N = 200,000`** | `Tiered f32 K=16` | `390.656 MiB` | `13.657 [13.288, 14.833]` | `68.3 [66.4, 74.2]` | `73 [67, 75]` |
 
 ---
 
-## 4. Tier 1 — Base Catalog (`36` Archetypes) & Held-Out (`24` Shapes) Summary
+## 4. Tier 1 — Complete Base Catalog (`36` Archetypes) & Held-Out (`24` Shapes) Audit
 
-- **Failure Analysis (`0.9444 = 34/36`):** 100% of Geo60 misses in `scale_extreme`, `rot_arbitrary`, `off_grid_stress`, and `hard_negatives` are `sq_solid ↔ diamond_sq` (same square rotated `45°`).
-- **Held-Out Saturation (`24` clusters, `Q = 120`):** `Geo60 v3`, `Hu Stab`, `PCA-32×32`, and `Fourier 2D` all reach `1.0000` (rule-of-three upper error bound `~12.5%`); `Fourier MC = 0.9833` (`TIE`); `ORB = 0.5583` (`SIG`); `Dense 32×32 = 0.1333` (`SIG`, `1.0000` at `0°`).
+| Regime (`Q`) | `Geo60-512` (512 B) | `Geo60 v3` (1024 B) | `FMC f32` (512 B) | `FMC i8` (128 B) | `F2D f32` (256 B) | `F2D i8` (64 B) | `PCA-32` (4 KB) | `Dense i8` (1 KB) | `Hu Stab` (56 B) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `scale_extreme` (`360`) | **0.9444** | 0.9444 | 0.9194 | 0.9278 | 0.7500 | 0.7500 | 0.7611 | **1.0000** | 0.9250 |
+| `rot_arbitrary` (`360`) | **0.9444** | 0.9444 | 0.9444 | 0.9444 | 0.7500 | 0.7500 | 0.6667 | 0.2472 | **0.9833** |
+| `hard_negatives` (`360`) | **0.8750** | 0.8750 | 0.8694 | 0.8694 | 0.4583 | 0.4583 | 0.6972 | 0.5306 | **0.9306** |
+| └ `star_vs_polygon` (`180`) | **0.9167** | 0.9167 | 0.9167 | 0.9167 | 0.9167 | 0.9167 | 0.6222 | — | **0.9500** |
+| └ `hole_topology` (`180`) | **0.8333** | 0.8333 | 0.8222 | 0.8222 | **0.0000** | **0.0000** | 0.7722 | — | **0.9111** |
+| `off_grid_stress` (`360`) | **0.9444** | 0.9444 | 0.9444 | 0.9444 | 0.7500 | 0.7500 | 0.6778 | 0.2361 | **0.9722** |
+| `held_out_organic` (`120`) | **1.0000** | 1.0000 | 0.9833 | 0.9833 | 1.0000 | 1.0000 | 1.0000 | 0.1333 | 1.0000 |
+
+- **Failure Analysis:** 100% of Geo60 misses in Tier 1 (`34/36 = 0.9444`) are `sq_solid ↔ diamond_sq` (exact `45°` rotational equivalence of a square).
 - **Morphological hole-closure probe:** `k = 9 px: 1.00 (0/5)` · `k = 25 px: 1.00 (0/5)` · `k = 45 px: 0.60 (2/5)` · `k = 75 px: 0.60 (2/5)`.
+- **Statistical Power:** `held_out_organic` (`0` errors / `24` clusters) is saturated (rule-of-three upper error bound `~12.5%`).
 
 ---
 
-## 5. Tier 2 — Zero-Shot MPEG-7 CE-Shape-1 (`N = 1,400`), `N = 50,000` Funnel & Paired-CI Occlusion Curve
+## 5. Tier 2 — Zero-Shot MPEG-7 (`N = 1,400`), Real-Scale `N = 50,000` & Occlusion Curve
 
-### 5A. MPEG-7 Retrieval (`N = 1,400`, 70-Class Cluster Bootstrap 95% CIs)
+### 5A. MPEG-7 Retrieval (`N = 1,400`, 70-Class Paired Bootstrap vs. `Geo60-512`)
 
-| Method | Bytes | Bullseye `R@40` (95% CI) | Paired $\Delta$ (`Geo60 − Base`) | `Top-1 LOO` (95% CI) | Paired $\Delta$ (`Geo60 − Base`) |
+| Method | Bytes | Bullseye `R@40` (95% CI) | Paired $\Delta$ (`Geo60-512 − Base`) | `Top-1 LOO` (95% CI) | Paired $\Delta$ (`Geo60-512 − Base`) |
 |---|---:|---|---|---|---|
-| `Fourier 2D Contour int8` (`i8`) | **64 B** | **0.7138** `[0.6636, 0.7666]` | `-0.0536 [-0.0944, -0.0159]` (`SIG`) | **0.9364** `[0.9079, 0.9621]` | `-0.0250 [-0.0450, -0.0057]` (`SIG`) |
-| `Fourier 2D Contour` (`f32`) | 256 B | 0.7136 `[0.6635, 0.7655]` | `-0.0534 [-0.0942, -0.0156]` (`SIG`) | 0.9350 `[0.9064, 0.9614]` | `-0.0236 [-0.0443, -0.0021]` (`SIG`) |
-| **`Geo60 v3 Flat` (`Z_240 u8`)** | **1024 B** | **0.6602** `[0.6031, 0.7179]` | *reference* | **0.9114** `[0.8771, 0.9407]` | *reference* |
-| `Fourier Multi-Contour + Holes` (`f32`) | 512 B | 0.6176 `[0.5521, 0.6883]` | `+0.0426 [+0.0059, +0.0787]` (`SIG`) | 0.8693 `[0.8321, 0.9050]` | `+0.0421 [+0.0150, +0.0714]` (`SIG`) |
-| `PCA-32×32` (`f32`) | 4096 B | 0.5480 `[0.4858, 0.6167]` | `+0.1122 [+0.0742, +0.1522]` (`SIG`) | 0.8893 `[0.8486, 0.9243]` | `+0.0221 [-0.0064, +0.0507]` (`TIE`) |
-| `Hu Moments` (stabilized `f64`) | 56 B | 0.3887 `[0.3431, 0.4343]` | `+0.2715 [+0.2215, +0.3181]` (`SIG`) | 0.5536 `[0.4793, 0.6193]` | `+0.3579 [+0.2979, +0.4229]` (`SIG`) |
+| **`Geo60-512` (`v4.0.0`, primary)** | **512 B** | **0.6670** `[0.6115, 0.7228]` | *primary* | **0.9393** `[0.9150, 0.9607]` | *primary* |
+| `Geo60 v3 Flat` (`1024 B`, ablation) | 1024 B | 0.6602 `[0.6031, 0.7179]` | `+0.0068 [-0.0015, +0.0161]` (`TIE`) | 0.9114 `[0.8771, 0.9407]` | **`+0.0279 [+0.0143, +0.0421]` (`SIG`)** |
+| `Fourier 2D Contour int8` (`i8`) | **64 B** | **0.7138** `[0.6636, 0.7666]` | `-0.0468 [-0.0836, -0.0113]` (`SIG`) | 0.9364 `[0.9079, 0.9621]` | `+0.0029 [-0.0150, +0.0222]` (`TIE`) |
+| `Fourier 2D Contour` (`f32`) | 256 B | 0.7136 `[0.6635, 0.7655]` | `-0.0466 [-0.0825, -0.0115]` (`SIG`) | 0.9350 `[0.9064, 0.9614]` | `+0.0043 [-0.0143, +0.0250]` (`TIE`) |
+| `PCA-32×32` (`f32`) | 4096 B | 0.5480 `[0.4858, 0.6167]` | **`+0.1190 [+0.0778, +0.1604]` (`SIG`)** | 0.8893 `[0.8486, 0.9243]` | **`+0.0500 [+0.0236, +0.0807]` (`SIG`)** |
+| `Fourier MC int8` (`i8`) | **128 B** | 0.6170 `[0.5521, 0.6886]` | **`+0.0500 [+0.0105, +0.0886]` (`SIG`)** | 0.8707 `[0.8329, 0.9050]` | **`+0.0686 [+0.0414, +0.0993]` (`SIG`)** |
+| `Fourier MC f32` (`f32`) | 512 B | 0.6176 `[0.5521, 0.6883]` | **`+0.0494 [+0.0097, +0.0884]` (`SIG`)** | 0.8693 `[0.8321, 0.9050]` | **`+0.0700 [+0.0421, +0.1007]` (`SIG`)** |
+| `Hu Moments` (stabilized `f64`) | 56 B | 0.3887 `[0.3431, 0.4343]` | **`+0.2782 [+0.2293, +0.3225]` (`SIG`)** | 0.5536 `[0.4793, 0.6193]` | **`+0.3857 [+0.3229, +0.4529]` (`SIG`)** |
 
-### 5B. Dual-Plane Funnel Selectivity at `N = 50,000` (`data/funnel_50k_audit.json`)
+### 5B. Real-Scale Accuracy at `N = 50,000` (`data/pareto_50k_audit.json`)
 
-- `Flat 1024 B` reference on `N = 50,000` (`1,400` MPEG-7 + `48,600` real system-font glyph distractors, `seed=2026`): `Top-1 LOO = 0.8329` · `Bullseye R@40 = 0.5099`.
+| Contender (`1,400` MPEG-7 + `48,600` Real Glyph Distractors, `seed=2026`) | Bytes | `Top-1 LOO` | Bullseye `R@40` |
+|---|---:|---:|---:|
+| **`Geo60-512` (`Z_240 u8`, `v4.0.0` primary)** | **512 B** | **0.8800** | **0.5310** |
+| `Fourier 2D Contour int8` (`i8`) | 64 B | 0.8450 | 0.4722 |
+| `Geo60 v3 Tiered K=16` (`512+512 B`) | 1024 B | 0.8407 | *N/A (`K<40`)* |
+| `Geo60 v3 Tiered K=64` (`512+512 B`) | 1024 B | 0.8329 | 0.5255 |
+| `Geo60 v3 Flat` (`1024 B`, ablation ref) | 1024 B | 0.8329 | 0.5099 |
+| `Fourier Multi-Contour int8` (`i8`) | 128 B | 0.7907 | 0.4594 |
+| `Fourier Multi-Contour f32` (`f32`) | 512 B | 0.7900 | 0.4605 |
 
-| Funnel `K` | % of `50,000` | `Plane 0` Flat-NN `Recall@K` | `Tiered` `Top-1 LOO` ($\Delta$ vs. Flat) | `Tiered` Bullseye `R@40` ($\Delta$ vs. Flat) |
-|---:|---:|---:|---|---|
-| `K = 16` | `0.032%` | `0.9750` | `0.8407 (+0.0079)` | *N/A (`K < 40`)* |
-| `K = 32` | `0.064%` | `0.9914` | `0.8350 (+0.0021)` | *N/A (`K < 40`)* |
-| `K = 64` | `0.128%` | `0.9964` | `0.8329 (+0.0000)` | `0.5255 (+0.0156)` |
-| `K = 128` | `0.256%` | `1.0000` | `0.8329 (+0.0000)` | `0.5159 (+0.0061)` |
-| `K = 256` | `0.512%` | `1.0000` | `0.8329 (+0.0000)` | `0.5114 (+0.0016)` |
+### 5C. Progressive Border Occlusion (`0% → 40%`, 36 Clusters × 4 Sides = `144` Queries/Level)
 
-### 5C. Progressive Border Occlusion Curve (`0% → 40%`, 36 Clusters × 4 Sides = `144` Queries/Level, Paired 95% CIs)
-
-| Occlusion | `Geo60 v3` | `Fourier MC` | `Fourier 2D` | `Fourier 2D i8` | `PCA-32×32` | `Hu Stab` |
-|---:|---|---|---|---|---|---|
-| `0%` | `0.9722` | `0.9722` (`TIE`) | `0.8056` (`SIG`) | `0.8056` (`SIG`) | `1.0000` (`TIE`) | `1.0000` (`TIE`) |
-| `10%` | `0.7708` | `0.9306` (`SIG`) | `0.7708` (`TIE`) | `0.7986` (`TIE`) | `0.4792` (`SIG`) | `0.1875` (`SIG`) |
-| `20%` | `0.5694` | `0.5139` (`TIE`) | `0.3125` (`SIG`) | `0.3125` (`SIG`) | `0.1944` (`SIG`) | `0.0972` (`SIG`) |
-| `30%` | `0.2986` | `0.2083` (`TIE`) | `0.1528` (`SIG`) | `0.1528` (`SIG`) | `0.1389` (`SIG`) | `0.0833` (`SIG`) |
-| `40%` | `0.1458` | `0.0833` (`TIE`) | `0.0903` (`TIE`) | `0.0903` (`TIE`) | `0.0903` (`TIE`) | `0.0486` (`SIG`) |
+| Occlusion | `Geo60-512` (512 B) | `Geo60 1024B` (v3) | `FMC i8` (128 B) | `FMC f32` (512 B) | `F2D i8` (64 B) | `F2D f32` (256 B) | `PCA-32` | `Hu Stab` |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `0%` | `0.9444` | `0.9444` | `0.9444` | `0.9444` | `0.8056` | `0.8056` | `1.0000` | `1.0000` |
+| `10%` | `0.7569` | `0.7708` | **`0.9375`** (`SIG`) | `0.9028` (`SIG`) | `0.7986` | `0.7708` | `0.4792` | `0.1875` |
+| `20%` | `0.5347` | `0.5694` | `0.5278` (`TIE`) | `0.5139` (`TIE`) | `0.3125` (`SIG`) | `0.3125` (`SIG`) | `0.1944` (`SIG`) | `0.0972` (`SIG`) |
+| `30%` | **`0.3333`** | `0.2986` | `0.2083` (`TIE`) | `0.2083` (`TIE`) | `0.1528` (`SIG`) | `0.1528` (`SIG`) | `0.1389` (`SIG`) | `0.0833` (`SIG`) |
+| `40%` | `0.1042` | `0.1458` | `0.0833` (`TIE`) | `0.0833` (`TIE`) | `0.0903` (`TIE`) | `0.0903` (`TIE`) | `0.0903` (`TIE`) | `0.0486` (`SIG`) |

@@ -1108,6 +1108,13 @@ def _fourier_multicontour_vec(mask: np.ndarray) -> np.ndarray:
     return (vec / vnorm).astype(np.float32) if vnorm > 1e-12 else vec
 
 
+def _fourier_mc_int8_vec(mask: np.ndarray) -> np.ndarray:
+    """Uniform per-vector int8 quantization (128 B) of the 128-dim Fourier Multi-Contour descriptor."""
+    v = _fourier_multicontour_vec(mask)
+    peak = max(1e-8, float(np.max(np.abs(v))))
+    return np.clip(np.round(v / peak * 127.0), -127, 127).astype(np.int8)
+
+
 def _pca_dense_vec(mask: np.ndarray) -> np.ndarray:
     """Grilla densa 32x32 float32 (4096 B) alineada previamente por ejes principales (PCA).
 
@@ -1410,15 +1417,26 @@ def _evaluate_query_set(
     catalog_names: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     methods = (
+        "Geo60-512 (Z_240 u8, 512 B)",
         "Geo60 (Z_240 u8, 1024 B)",
         "Fourier Multi-Contour + Holes (512 B)",
+        "Fourier Multi-Contour int8 (128 B)",
         "Fourier 2D Contour (256 B)",
+        "Fourier 2D Contour int8 (64 B)",
         "PCA-32x32 f32 (4096 B)",
         "Dense 32x32 f32 (4096 B)",
         "Dense 32x32 int8 (1024 B)",
         f"ORB + BFMatcher ({orb_bytes} B)",
         "Hu Moments (56 B)",
     )
+    cat_fmc_i8 = np.vstack([
+        np.clip(np.round(v / max(1e-8, float(np.max(np.abs(v)))) * 127.0), -127, 127).astype(np.int8)
+        for v in cat_fourier_mc
+    ])
+    cat_f2d_i8 = np.vstack([
+        np.clip(np.round(v / max(1e-8, float(np.max(np.abs(v)))) * 127.0), -127, 127).astype(np.int8)
+        for v in cat_fourier
+    ])
     acc: Dict[str, Dict[str, List[Any]]] = {m: {"ranks": [], "cids": [], "pos": [], "neg": []} for m in methods}
     sub_acc: Dict[str, Dict[str, Dict[str, List[Any]]]] = {}
     if sub_tags:
@@ -1435,16 +1453,19 @@ def _evaluate_query_set(
         tag = str(item.get("tag", ""))
         g60_total_by_arch[gt_id] = g60_total_by_arch.get(gt_id, 0) + 1
 
+        s_g60_512 = 1.0 - (_z240_circ_l1_dist(cat_geo60[:, :512], geo60_q_sigs[qi, :512]).astype(np.float64) / 30720.0)
         s_g60 = _z240_geo60_norm_scores(cat_geo60, geo60_q_sigs[qi])
         s_fmc = (cat_fourier_mc @ _fourier_multicontour_vec(qm)).astype(np.float64)
+        s_fmc_i8 = _dense_int8_cosine(cat_fmc_i8, _fourier_mc_int8_vec(qm))
         s_fd = (cat_fourier @ _fourier_2d_vec(qm)).astype(np.float64)
+        s_fd_i8 = _dense_int8_cosine(cat_f2d_i8, _fourier_2d_int8_vec(qm))
         s_pca = (cat_pca @ _pca_dense_vec(qm)).astype(np.float64)
         s_den = (cat_dense @ _dense_vec(qm)).astype(np.float64)
         s_i8 = _dense_int8_cosine(cat_dense_i8, _dense_int8_vec(qm))
         s_orb = _orb_scores(_orb_des(qm, orb), cat_orb, bf)
         s_hu = 1.0 / (1.0 + np.linalg.norm(cat_hu - _hu_vec(qm)[None, :], axis=1))
 
-        for m_name, sc in zip(methods, (s_g60, s_fmc, s_fd, s_pca, s_den, s_i8, s_orb, s_hu)):
+        for m_name, sc in zip(methods, (s_g60_512, s_g60, s_fmc, s_fmc_i8, s_fd, s_fd_i8, s_pca, s_den, s_i8, s_orb, s_hu)):
             pv = float(sc[gt_id])
             higher = int(np.sum(sc > pv + 1e-12))
             ties = int(np.sum(np.abs(sc - pv) <= 1e-12)) - 1
