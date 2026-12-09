@@ -226,12 +226,135 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def generate_mpeg7_benchmark_svg(out_path: Path) -> None:
+    w, h = 960, 520
+    lines = _svg_header(
+        w, h,
+        "External Standard Dataset: MPEG-7 CE-Shape-1 Part B (N = 1,400 · 70 Classes)",
+        "Bullseye Recall@40 (self-included) & Top-1 LOO (self-excluded) with 70-class cluster bootstrap 95% CIs",
+    )
+    # Left panel: Bullseye Recall@40 | Right panel: Top-1 LOO
+    panels = [
+        (
+            32, 86, 440, 344,
+            "Bullseye Score (Recall@40, Standard Protocol)",
+            [
+                ("Fourier 2D (256 B f32)", 71.36, 66.35, 76.55, CYAN),
+                ("Geo60 v3 Flat (1 KB u8)", 66.02, 60.31, 71.79, EMERALD),
+                ("Fourier MC (512 B f32)", 61.76, 55.21, 68.83, AMBER),
+                ("PCA-32x32 (4 KB f32)", 54.80, 48.58, 61.67, VIOLET),
+                ("Hu Stab (56 B f64)", 38.87, 34.31, 43.43, ROSE),
+            ],
+        ),
+        (
+            488, 86, 440, 344,
+            "Top-1 Leave-One-Out (Self-Excluded)",
+            [
+                ("Fourier 2D (256 B f32)", 93.50, 90.64, 96.14, CYAN),
+                ("Geo60 v3 Flat (1 KB u8)", 91.14, 87.71, 94.07, EMERALD),
+                ("PCA-32x32 (4 KB f32)", 88.93, 84.86, 92.43, VIOLET),
+                ("Fourier MC (512 B f32)", 86.93, 83.21, 90.50, AMBER),
+                ("Hu Stab (56 B f64)", 55.36, 47.93, 61.93, ROSE),
+            ],
+        ),
+    ]
+    for px, py, pw, ph, title, rows in panels:
+        lines.append(f'  <rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
+        lines.append(f'  <text x="{px + 16}" y="{py + 26}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="13.5" font-weight="700">{escape(title)}</text>')
+        bx0 = px + 168
+        bw_max = pw - 236
+        for ri, (lbl, val, lo, hi, col) in enumerate(rows):
+            ry = py + 58 + ri * 52
+            bw = (val / 100.0) * bw_max
+            x_lo = bx0 + (lo / 100.0) * bw_max
+            x_hi = bx0 + (hi / 100.0) * bw_max
+            lines.append(f'  <text x="{bx0 - 8}" y="{ry + 17}" text-anchor="end" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.8">{escape(lbl)}</text>')
+            lines.append(f'  <rect x="{bx0}" y="{ry}" width="{bw_max}" height="24" rx="4" fill="{GRID}" fill-opacity="0.45"/>')
+            lines.append(f'  <rect x="{bx0}" y="{ry}" width="{bw:.1f}" height="24" rx="4" fill="{col}" fill-opacity="0.88"/>')
+            # 95% CI whisker
+            lines.append(f'  <line x1="{x_lo:.1f}" y1="{ry + 12}" x2="{x_hi:.1f}" y2="{ry + 12}" stroke="#ffffff" stroke-width="1.6"/>')
+            lines.append(f'  <line x1="{x_lo:.1f}" y1="{ry + 7}" x2="{x_lo:.1f}" y2="{ry + 17}" stroke="#ffffff" stroke-width="1.6"/>')
+            lines.append(f'  <line x1="{x_hi:.1f}" y1="{ry + 7}" x2="{x_hi:.1f}" y2="{ry + 17}" stroke="#ffffff" stroke-width="1.6"/>')
+            lines.append(f'  <text x="{bx0 + bw_max + 8}" y="{ry + 17}" fill="{col}" font-family="{FONT_MONO}" font-size="10.5" font-weight="700">{val:.1f}%</text>')
+
+    # Dual-Plane Funnel Selectivity Badge
+    lines.append(f'  <rect x="32" y="444" width="896" height="44" rx="8" fill="{PANEL}" stroke="{EMERALD}" stroke-width="1.2"/>')
+    lines.append(
+        f'  <text x="48" y="463" fill="{EMERALD}" font-family="{FONT_MONO}" font-size="10.5" font-weight="700">'
+        f'Dual-Plane Funnel Selectivity (N = 1,400): Tiered K=16 (1.14% selectivity) -> 0.9936 Flat-NN Recall | 0.9136 Top-1 LOO (+0.0021 vs Flat)</text>'
+    )
+    lines.append(
+        f'  <text x="48" y="479" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">'
+        f'Tiered K=40 (2.86%): 0.9993 Flat-NN Recall, 0.6670 Bullseye (+0.0068 vs Flat). Note: Fourier 2D leads solid silhouettes but scores 0.0000 on hole_topology.</text>'
+    )
+    lines.extend(_svg_footer(w, h))
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def generate_occlusion_curve_svg(out_path: Path) -> None:
+    w, h = 920, 495
+    lines = _svg_header(
+        w, h,
+        "Progressive Border Occlusion Curve (0% -> 40% · 36 Archetypes x 4 Sides = 144Q/Level)",
+        "Top-1 Recall degradation: Geo60 v3 (1 KB u8) vs. Fourier Multi-Contour, Fourier 2D, PCA-32x32 & Stabilized Hu Moments",
+    )
+    px0, py0, pw, ph = 72, 92, 816, 290
+    lines.append(f'  <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
+    x_of = lambda pct: px0 + 46 + (pct / 40.0) * (pw - 92)
+    y_of = lambda val: py0 + ph - 20 - (val / 100.0) * (ph - 44)
+
+    for pct in (0, 25, 50, 75, 100):
+        yy = y_of(pct)
+        lines.append(f'  <line x1="{px0}" y1="{yy:.1f}" x2="{px0 + pw}" y2="{yy:.1f}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{px0 - 10}" y="{yy + 4:.1f}" text-anchor="end" fill="{MUTED}" font-family="{FONT_MONO}" font-size="11">{pct}%</text>')
+    for occ in (0, 10, 20, 30, 40):
+        xx = x_of(occ)
+        lines.append(f'  <line x1="{xx:.1f}" y1="{py0}" x2="{xx:.1f}" y2="{py0 + ph}" stroke="{GRID}" stroke-width="1"/>')
+        lines.append(f'  <text x="{xx:.1f}" y="{py0 + ph + 20}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="11">{occ}% occ.</text>')
+
+    series = [
+        ("Geo60 v3 (1 KB u8)", [97.22, 77.08, 56.94, 29.86, 14.58], EMERALD, 3.2),
+        ("Fourier MC (512 B f32)", [97.22, 93.06, 51.39, 20.83, 8.33], CYAN, 2.4),
+        ("Fourier 2D (256 B f32)", [80.56, 77.08, 31.25, 15.28, 9.03], AMBER, 2.2),
+        ("PCA-32x32 (4 KB f32)", [100.00, 47.92, 19.44, 13.89, 9.03], VIOLET, 2.2),
+        ("Hu Stab (56 B f64)", [100.00, 18.75, 9.72, 8.33, 4.86], ROSE, 2.4),
+    ]
+    occs = [0, 10, 20, 30, 40]
+    for name, vals, col, sw in series:
+        pts = " ".join(f"{x_of(o):.1f},{y_of(v):.1f}" for o, v in zip(occs, vals))
+        lines.append(f'  <polyline fill="none" stroke="{col}" stroke-width="{sw}" points="{pts}"/>')
+        for o, v in zip(occs, vals):
+            cx, cy = x_of(o), y_of(v)
+            lines.append(f'  <circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.2" fill="{col}" stroke="{BG}" stroke-width="1.2"/>')
+            if name.startswith("Geo60") and o in (20, 30, 40):
+                lines.append(f'  <text x="{cx:.1f}" y="{cy - 10:.1f}" text-anchor="middle" fill="{EMERALD}" font-family="{FONT_MONO}" font-size="9.5" font-weight="700">{v:.1f}%</text>')
+            elif name.startswith("Hu") and o == 10:
+                lines.append(f'  <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" fill="{ROSE}" font-family="{FONT_MONO}" font-size="9.5" font-weight="700">18.8%</text>')
+
+    lx, ly = px0 + 4, py0 + ph + 48
+    for lbl, col, step in [
+        ("Geo60 v3 (1 KB u8)", EMERALD, 162),
+        ("Fourier MC (512 B)", CYAN, 162),
+        ("Fourier 2D (256 B)", AMBER, 162),
+        ("PCA-32x32 (4 KB)", VIOLET, 152),
+        ("Hu Stab (56 B)", ROSE, 140),
+    ]:
+        lines.append(f'  <rect x="{lx}" y="{ly - 10}" width="12" height="12" rx="3" fill="{col}"/>')
+        lines.append(f'  <text x="{lx + 16}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.8">{lbl}</text>')
+        lx += step
+    lines.append(f'  <text x="{px0 + 4}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">Fourier MC leads at 10% occlusion (93.1%); Geo60 v3 leads across 20%–40% (56.9% / 29.9% / 14.6%); Hu collapses to 18.8% at 10%.</text>')
+    lines.extend(_svg_footer(w, h))
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     generate_cache_wall_svg(ASSETS_DIR / "cache_wall_n3_n6.svg")
     generate_l1_lut_speedup_svg(ASSETS_DIR / "l1_lut_speedup.svg")
     generate_invariance_comparison_svg(ASSETS_DIR / "invariance_comparison.svg")
-    print("Generated 3 English v3.0.1 SVG charts in", ASSETS_DIR.name)
+    generate_mpeg7_benchmark_svg(ASSETS_DIR / "mpeg7_benchmark.svg")
+    generate_occlusion_curve_svg(ASSETS_DIR / "occlusion_curve.svg")
+    print("Generated 5 English v3.1.0 SVG charts in", ASSETS_DIR.name)
 
 
 if __name__ == "__main__":

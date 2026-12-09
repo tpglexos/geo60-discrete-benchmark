@@ -152,6 +152,26 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
                     hits.append((fpath.name, tok))
         self.assertEqual(hits, [], f"Fugas de IP o rutas locales detectadas: {hits}")
 
+    def test_mpeg7_npz_integrity(self) -> None:
+        mpeg7_path = PUBLIC_ROOT / "data" / "mpeg7_geo60_v3.npz"
+        self.assertTrue(mpeg7_path.is_file(), f"Missing MPEG-7 pre-encoded archive: {mpeg7_path}")
+        with np.load(mpeg7_path, allow_pickle=False) as z:
+            self.assertEqual(set(z.files), {"descriptors", "labels", "class_names", "filenames"})
+            descs = z["descriptors"]
+            labels = z["labels"]
+            class_names = z["class_names"]
+            filenames = z["filenames"]
+        self.assertEqual(descs.shape, (1400, 1024))
+        self.assertEqual(descs.dtype, np.uint8)
+        self.assertGreaterEqual(int(descs.min()), 0)
+        self.assertLessEqual(int(descs.max()), 239)
+        self.assertEqual(labels.shape, (1400,))
+        self.assertEqual(len(class_names), 70)
+        self.assertEqual(len(filenames), 1400)
+        uniq, cnts = np.unique(labels, return_counts=True)
+        self.assertEqual(len(uniq), 70)
+        self.assertTrue(np.all(cnts == 20), "Each of the 70 MPEG-7 classes must have exactly 20 instances")
+
     def test_z12_exact_closure_and_lut256_equivalence(self) -> None:
         # Cierre exacto de Tile(1,1) en Z[zeta_12]
         acc = bench.Z12Point(0, 0, 0, 0)

@@ -1,9 +1,9 @@
-# Geo60 v3.0.1 — Deterministic Dual-Plane `Z_240` Geometric Matching (Audited CPU Benchmark)
+# Geo60 v3.1.0 — Deterministic Dual-Plane `Z_240` Geometric Matching (Audited CPU & MPEG-7 Benchmark)
 
 [![DOI](https://zenodo.org/badge/github/1485864885.svg)](https://doi.org/10.5281/zenodo.24899324)
 
 **Author:** Tomás Perez Gorojovsky  
-**Release:** `v3.0.1` (Methodological Audit · Apples-to-Apples Tiered `K=16` & DRAM-Bound `N=200k` · Stabilized Hu Baseline · Paired Cluster Bootstrap)  
+**Release:** `v3.1.0` (Tier 2 External MPEG-7 CE-Shape-1 Part B `N=1,400` · Progressive Occlusion Curve `0%→40%` · Apples-to-Apples Tiered `K=16` & DRAM `N=200k` · Paired Cluster Bootstrap)  
 **License:** [MIT](LICENSE) (public verification suite, baselines, C/AVX2 & ARM NEON benchmark, SVG charts, and offline HTML5 demo) · **Proprietary encoder:** see [NOTICE.md](NOTICE.md)  
 **Requirements:** Python 3.10+ · `numpy` · `opencv-python-headless` · GCC/Clang (optional, for `avx2_bandwidth_bench.c`) · **CPU-Only (Zero GPU)**
 
@@ -48,7 +48,11 @@ python3 run_reproducible_bench.py
 gcc -O3 -march=native -mavx2 -Wall -Wextra avx2_bandwidth_bench.c -o /tmp/avx2_bandwidth_bench -lm
 /tmp/avx2_bandwidth_bench
 
-# 3. Isolated anti-leak & visual demo test suite
+# 3. Tier 2 MPEG-7 CE-Shape-1 Part B benchmark (download official GIFs from Temple University)
+#    https://dabi.temple.edu/external/shape/MPEG7/MPEG7dataset.zip
+python3 benchmark_mpeg7.py --mpeg7-dir /path/to/MPEG7/original
+
+# 4. Isolated anti-leak & visual demo test suite
 python3 -m unittest test_public_showcase.py test_visual_demo.py -v
 ```
 
@@ -134,6 +138,55 @@ All 120 held-out queries apply arbitrary rotations (`19°, 57°, 113°, 197°, 2
 | `hard_negatives` | 36 | 360 | 0.9583 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9583 | 0.9583 |
 | `off_grid_stress` | 36 | 360 | 0.9722 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9722 | 0.9722 |
 | `held_out_organic` | 24 | 120 | **1.0000** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+
+---
+
+## Tier 2: External Standard Dataset (MPEG-7 CE-Shape-1 Part B, `N = 1,400`) & Occlusion Curve
+
+To validate **Geo60 v3** outside the 36 synthetic archetypes, [`benchmark_mpeg7.py`](benchmark_mpeg7.py) evaluates pre-encoded opaque `1024 B uint8` descriptors ([`data/mpeg7_geo60_v3.npz`](data/mpeg7_geo60_v3.npz)) against live CPU baselines on all **`1,400` real silhouettes** (`70` classes × `20` instances) from the official **MPEG-7 CE-Shape-1 Part B** dataset ([Temple University download](https://dabi.temple.edu/external/shape/MPEG7/MPEG7dataset.zip); raw GIFs are not bundled in this repo to respect dataset licensing and keep the repository lightweight).
+
+![MPEG-7 CE-Shape-1 Part B Benchmark](assets/mpeg7_benchmark.svg)
+
+### 1. MPEG-7 Retrieval Results (`N = 1,400` · 70-Class Cluster Bootstrap 95% CIs)
+
+*(Standard MPEG-7 protocol: **Bullseye `Recall@40`** includes self out of 20 class members; **`Top-1 LOO`** excludes self.)*
+
+| Method | Bytes | Bullseye `R@40` (95% CI) | Paired $\Delta$ (`Geo60 − Base`) | `Top-1 LOO` (95% CI) | Paired $\Delta$ (`Geo60 − Base`) |
+|---|---:|---|---|---|---|
+| `Fourier 2D Contour` (`f32`) | 256 B | **0.7136** `[0.6635, 0.7655]` | `-0.0534 [-0.0942, -0.0156]` (`SIG`) | **0.9350** `[0.9064, 0.9614]` | `-0.0236 [-0.0443, -0.0021]` (`SIG`) |
+| **`Geo60 v3 Flat` (`Z_240 u8`)** | **1024 B** | **0.6602** `[0.6031, 0.7179]` | *reference* | **0.9114** `[0.8771, 0.9407]` | *reference* |
+| `Fourier Multi-Contour + Holes` (`f32`) | 512 B | 0.6176 `[0.5521, 0.6883]` | **`+0.0426 [+0.0059, +0.0787]` (`SIG`)** | 0.8693 `[0.8321, 0.9050]` | **`+0.0421 [+0.0150, +0.0714]` (`SIG`)** |
+| `PCA-32×32` (`f32`) | 4096 B | 0.5480 `[0.4858, 0.6167]` | **`+0.1122 [+0.0742, +0.1522]` (`SIG`)** | 0.8893 `[0.8486, 0.9243]` | `+0.0221 [-0.0064, +0.0507]` (`TIE`) |
+| `Hu Moments` (stabilized `f64`) | 56 B | 0.3887 `[0.3431, 0.4343]` | **`+0.2715 [+0.2215, +0.3181]` (`SIG`)** | 0.5536 `[0.4793, 0.6193]` | **`+0.3579 [+0.2979, +0.4229]` (`SIG`)** |
+
+> **Honest Trade-Off Note:**
+> - **Capacity collapse of `Hu Moments`:** While stabilized `Hu Moments` scores `0.9250–1.0000` on clean synthetic polygons, on real articulated MPEG-7 silhouettes it drops sharply to **`0.3887` Bullseye / `0.5536` Top-1 LOO** (`-27.2 pp` / `-35.8 pp` behind Geo60, `SIG`).
+> - **`Fourier 2D Contour` vs. `Geo60 v3`:** `Fourier 2D Contour (256 B f32)` leads MPEG-7 (`+5.34 pp` Bullseye, `+2.36 pp` Top-1 LOO) because MPEG-7 consists almost entirely of solid outer silhouettes without internal perforations — the exact regime where single-contour FFT shines, whereas it scores **`0.0000` on `hole_topology`**. Geo60 v3 significantly outperforms `Fourier Multi-Contour + Holes`, `PCA-32×32`, and `Hu Moments` on MPEG-7 while retaining a pure `uint8` branchless integer hot path.
+
+### 2. Dual-Plane Funnel Selectivity at Real Scale (`N = 1,400`)
+
+| Funnel `K` | % of `N=1,400` | `Plane 0` Flat-NN `Recall@K` | `Plane 0` Class `Recall@K` | `Tiered` `Top-1 LOO` ($\Delta$ vs. Flat) | `Tiered` Bullseye ($\Delta$ vs. Flat) |
+|---:|---:|---:|---:|---|---|
+| **`K = 16`** | **`1.14%`** | **`0.9936`** | `0.5220` | **`0.9136` (`+0.0021`)** | `0.5220` *(cap@16)* |
+| **`K = 40`** | **`2.86%`** | **`0.9993`** | `0.6670` | **`0.9114` (`+0.0000`)** | **`0.6670` (`+0.0068`)** |
+| **`K = 64`** | **`4.57%`** | **`0.9993`** | `0.7257` | **`0.9114` (`+0.0000`)** | **`0.6650` (`+0.0048`)** |
+| **`K = 128`** | **`9.14%`** | **`1.0000`** | `0.8050` | **`0.9114` (`+0.0000`)** | **`0.6612` (`+0.0010`)** |
+
+At **`1.14%` selectivity (`K = 16` of `1,400`)**, `Plane 0 (512 B)` captures the exact Flat `1024 B` nearest neighbor **`99.36%`** of the time with **`0.0000` degradation** in `Top-1 LOO` (`0.9136` vs. `0.9114`).
+
+### 3. Progressive Border Occlusion Curve (`0% → 40%` · `36` Archetypes × `4` Sides = `144` Queries/Level)
+
+![Progressive Border Occlusion Curve](assets/occlusion_curve.svg)
+
+| Border Occlusion | **`Geo60 v3` (`1 KB u8`)** | `Fourier MC` (`512 B f32`) | `Fourier 2D` (`256 B f32`) | `PCA-32×32` (`4 KB f32`) | `Hu Moments` stab (`56 B f64`) |
+|---:|---:|---:|---:|---:|---:|
+| **`0%`** | `0.9722` (`140/144`) | `0.9722` (`140/144`) | `0.8056` (`116/144`) | **`1.0000`** (`144/144`) | **`1.0000`** (`144/144`) |
+| **`10%`** | `0.7708` (`111/144`) | **`0.9306`** (`134/144`) | `0.7708` (`111/144`) | `0.4792` (`69/144`) | `0.1875` (`27/144`) |
+| **`20%`** | **`0.5694`** (`82/144`) | `0.5139` (`74/144`) | `0.3125` (`45/144`) | `0.1944` (`28/144`) | `0.0972` (`14/144`) |
+| **`30%`** | **`0.2986`** (`43/144`) | `0.2083` (`30/144`) | `0.1528` (`22/144`) | `0.1389` (`20/144`) | `0.0833` (`12/144`) |
+| **`40%`** | **`0.1458`** (`21/144`) | `0.0833` (`12/144`) | `0.0903` (`13/144`) | `0.0903` (`13/144`) | `0.0486` (`7/144`) |
+
+`Fourier Multi-Contour` leads at mild `10%` occlusion (`0.9306`), while **`Geo60 v3` leads all baselines across `20%–40%` occlusion** (`0.5694` / `0.2986` / `0.1458`). Stabilized `Hu Moments` collapses immediately at `10%` occlusion (`0.1875`).
 
 ---
 

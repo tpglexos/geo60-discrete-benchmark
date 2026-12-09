@@ -1,7 +1,7 @@
-# Verified Geo60 Benchmark Audit (`VERIFIED_GEO60_AUDIT` — Release `v3.0.1`)
+# Verified Geo60 Benchmark Audit (`VERIFIED_GEO60_AUDIT` — Release `v3.1.0`)
 
 **Author:** Tomás Perez Gorojovsky  
-**Release:** `v3.0.1` (Methodological Audit · Stabilized Hu Baseline · Paired Cluster Bootstrap · Apples-to-Apples `N=50k` L3 & `N=200k` DRAM Tiered `K=16`)  
+**Release:** `v3.1.0` (Tier 2 External MPEG-7 CE-Shape-1 Part B `N=1,400` · Progressive Occlusion Curve `0%→40%` · Stabilized Hu Baseline · Paired Cluster Bootstrap · Apples-to-Apples `N=50k` L3 & `N=200k` DRAM Tiered `K=16`)  
 **Audited Run Date (UTC):** `2026-12-08`  
 **Deterministic Seed:** `seed=42` (base catalog) · `seed=1337` (`held_out_organic`)  
 **Reference Hardware & Software:** AMD Ryzen 7 5700X (8 cores: L1d 32 KiB/core, L2 512 KiB/core, L3 32 MiB) · Python `3.12.3` · OpenCV `4.13.0` · NumPy `2.4.3` · Linux `x86_64` (CPU-Only, 1 thread for latency benchmarks)
@@ -10,20 +10,22 @@
 
 ## 1. Cryptographic Integrity Seal (`SHA-256` Digests)
 
-All `.npz` datasets below contain opaque pre-encoded `1024 B uint8` signatures in $\mathbb{Z}_{240}$ (`[0..239]`, partitioned into `Plane 0` `512 B` + `Plane 1` `512 B`) evaluated live with zero hardcoded metrics by [`run_reproducible_bench.py`](run_reproducible_bench.py):
+All `.npz` datasets below contain opaque pre-encoded `1024 B uint8` signatures in $\mathbb{Z}_{240}$ (`[0..239]`, partitioned into `Plane 0` `512 B` + `Plane 1` `512 B`) evaluated live with zero hardcoded metrics by [`run_reproducible_bench.py`](run_reproducible_bench.py) and [`benchmark_mpeg7.py`](benchmark_mpeg7.py):
 
 - **Historical v1 Baseline Seal (`geo60_benchmark_report.json`):** `be942efb79617ce972eb4f0f7d9ebbc45577f2ca59a1f002cadf2ef745aec454`
 
-| Public Verified Artifact (`v3.0.1` Release) | `SHA-256` Digest |
+| Public Verified Artifact (`v3.1.0` Release) | `SHA-256` Digest |
 |---|---|
 | `data/geo60_eval_signatures.npz` | `63b1949c3aeb842101774112eb24997ac495415840a293f852653b021266bdbc` |
 | `data/geo60_heldout_signatures.npz` | `dc2a5824e6104edd8ad4f336bf8b6138b8bc9615cabb0cfa6f4d28346fd1d874` |
+| `data/mpeg7_geo60_v3.npz` | `203926d76931cc47cd3da14df1b4871e524f83b720aca7b184c6ed55ef4b6d05` |
 | `LICENSE` (MIT) | `68512a2ce547eeecaa9f174087010b48b61f8be1b366070842b61ea39e8427d8` |
 | `requirements.txt` | `0e4bfdff91b63667aa23ed89bf8893e8cb03cbf1410ee8b98915882eed9d09fc` |
 | `avx2_bandwidth_bench.c` | `252c4c14f13dc327b646572c69cbbfa1b6949cc6f0fadd8463d558b2dfbd15d9` |
 | `run_reproducible_bench.py` | `5a9076f8ed00cc324a4a5d72007e732d348ee2c1b832128b374d8669a5cbf5cc` |
-| `generate_charts.py` | `1437ead809a2b073909038f63f16b1f219ea7e4f989c1e66ebe051676bf40fd1` |
-| `README.md` | `0cc05302c7ad0ab6eb485e7f31981df8c20b21eeb54cd7cd289e3efb4d7fb99e` |
+| `benchmark_mpeg7.py` | `319a8d8d8d7cb6eca2ff20800aaece130afb5d3fe7ecb91c21cda360a954e8b2` |
+| `generate_charts.py` | `332d8efee263a2a9d95c37ea10c9408760e6efedbc10c495cd6274da606a2b37` |
+| `README.md` | `31999eb21a10c58bfbdcfe17c06ff5a3fcc56f846a7bd91e35532cc6c1b001c1` |
 | `WRITEUP.md` | `e2e1ce41db52b55b83e76c02146ed97389c02c6a3c23ab94f8dfd3228c3f5bf6` |
 | `NOTICE.md` | `8d731a48f0287b94443a2e100d9b2208e0608ce63ac57f9fcfb68b52bede974f` |
 | `demo.html` | `adfb063f0955f68fd5f6435071761ba09a96b6b09028e7bfa06d78a836db15c6` |
@@ -31,6 +33,8 @@ All `.npz` datasets below contain opaque pre-encoded `1024 B uint8` signatures i
 | `assets/cache_wall_n3_n6.svg` | `4981fce6eace52385580055a4a449e9df3857aaf20147a771840f85cce786041` |
 | `assets/l1_lut_speedup.svg` | `fd16b3777a07f5bf50ca6471b293d5adfebe9fa593c12497c1684f9483121400` |
 | `assets/invariance_comparison.svg` | `ec9206f1979d6dbaa3e912110028269c6727c705163dfdcbe92d9f16cb39aa67` |
+| `assets/mpeg7_benchmark.svg` | `3a1542709bb6ea0d29a51e5311de2aa9d3610373080db37771a4c5ea0bf55d67` |
+| `assets/occlusion_curve.svg` | `9baf118e7e4d275acde55a249edd7de97ab7ca00dea7a38085171eba70ad6d43` |
 | `assets/z240_circle_comparison.svg` | `7e020cc3648cd2d436d34c31a6ae3d802ed255aa1c9d144391b367bdbfafd312` |
 
 ---
@@ -142,3 +146,38 @@ Compiled with `gcc -O3 -march=native -mavx2 -Wall -Wextra avx2_bandwidth_bench.c
 | `hard_negatives` | 36 | 360 | 0.9583 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9583 | 0.9583 |
 | `off_grid_stress` | 36 | 360 | 0.9722 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9722 | 0.9722 |
 | `held_out_organic` | 24 | 120 | **1.0000** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+
+---
+
+## 7. Tier 2 — External Standard Dataset: MPEG-7 CE-Shape-1 Part B (`N = 1,400`) & Occlusion Curve
+
+Evaluated live by [`benchmark_mpeg7.py`](benchmark_mpeg7.py) against official Temple University MPEG-7 CE-Shape-1 Part B silhouettes (`70` classes × `20` instances = `1,400` masks standardized to `256×256`):
+
+### 7A. MPEG-7 Retrieval (70-Class Cluster Bootstrap 95% CIs)
+
+| Method | Bytes | Bullseye `R@40` (95% CI) | Paired $\Delta$ (`Geo60 − Base`) | `Top-1 LOO` (95% CI) | Paired $\Delta$ (`Geo60 − Base`) |
+|---|---:|---|---|---|---|
+| `Fourier 2D Contour` (`f32`) | 256 B | **0.7136** `[0.6635, 0.7655]` | `-0.0534 [-0.0942, -0.0156]` (`SIG`) | **0.9350** `[0.9064, 0.9614]` | `-0.0236 [-0.0443, -0.0021]` (`SIG`) |
+| **`Geo60 v3 Flat` (`Z_240 u8`)** | **1024 B** | **0.6602** `[0.6031, 0.7179]` | *reference* | **0.9114** `[0.8771, 0.9407]` | *reference* |
+| `Fourier Multi-Contour + Holes` (`f32`) | 512 B | 0.6176 `[0.5521, 0.6883]` | `+0.0426 [+0.0059, +0.0787]` (`SIG`) | 0.8693 `[0.8321, 0.9050]` | `+0.0421 [+0.0150, +0.0714]` (`SIG`) |
+| `PCA-32×32` (`f32`) | 4096 B | 0.5480 `[0.4858, 0.6167]` | `+0.1122 [+0.0742, +0.1522]` (`SIG`) | 0.8893 `[0.8486, 0.9243]` | `+0.0221 [-0.0064, +0.0507]` (`TIE`) |
+| `Hu Moments` (stabilized `f64`) | 56 B | 0.3887 `[0.3431, 0.4343]` | `+0.2715 [+0.2215, +0.3181]` (`SIG`) | 0.5536 `[0.4793, 0.6193]` | `+0.3579 [+0.2979, +0.4229]` (`SIG`) |
+
+### 7B. Dual-Plane Funnel Selectivity at `N = 1,400`
+
+| Funnel `K` | % of `N=1,400` | `Plane 0` Flat-NN `Recall@K` | `Plane 0` Class `Recall@K` | `Tiered` `Top-1 LOO` ($\Delta$ vs. Flat) | `Tiered` Bullseye ($\Delta$ vs. Flat) |
+|---:|---:|---:|---:|---|---|
+| `K = 16` | `1.14%` | `0.9936` | `0.5220` | `0.9136 (+0.0021)` | `0.5220 (cap@16)` |
+| `K = 40` | `2.86%` | `0.9993` | `0.6670` | `0.9114 (+0.0000)` | `0.6670 (+0.0068)` |
+| `K = 64` | `4.57%` | `0.9993` | `0.7257` | `0.9114 (+0.0000)` | `0.6650 (+0.0048)` |
+| `K = 128` | `9.14%` | `1.0000` | `0.8050` | `0.9114 (+0.0000)` | `0.6612 (+0.0010)` |
+
+### 7C. Progressive Border Occlusion Curve (`0% → 40%`, `36` Archetypes × `4` Sides = `144` Queries/Level)
+
+| Occlusion | `Geo60 v3` (`1 KB u8`) | `Fourier MC` (`512 B`) | `Fourier 2D` (`256 B`) | `PCA-32×32` (`4 KB`) | `Hu Stab` (`56 B f64`) |
+|---:|---:|---:|---:|---:|---:|
+| `0%` | `0.9722` | `0.9722` | `0.8056` | `1.0000` | `1.0000` |
+| `10%` | `0.7708` | `0.9306` | `0.7708` | `0.4792` | `0.1875` |
+| `20%` | `0.5694` | `0.5139` | `0.3125` | `0.1944` | `0.0972` |
+| `30%` | `0.2986` | `0.2083` | `0.1528` | `0.1389` | `0.0833` |
+| `40%` | `0.1458` | `0.0833` | `0.0903` | `0.0903` | `0.0486` |

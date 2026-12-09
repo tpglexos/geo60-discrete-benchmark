@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="495" viewBox="0 0 920 495">
+  <rect width="920" height="495" rx="12" fill="#0b0f17"/>
+  <rect x="1" y="1" width="918" height="493" rx="11" fill="none" stroke="#253047" stroke-width="1.5"/>
+  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Progressive Border Occlusion Curve (0% -&gt; 40% · 36 Archetypes x 4 Sides = 144Q/Level)</text>
+  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Top-1 Recall degradation: Geo60 v3 (1 KB u8) vs. Fourier Multi-Contour, Fourier 2D, PCA-32x32 &amp; Stabilized Hu Moments</text>
+  <rect x="72" y="92" width="816" height="290" rx="8" fill="#121826" stroke="#253047"/>
+  <line x1="72" y1="362.0" x2="888" y2="362.0" stroke="#1e293b" stroke-width="1"/>
+  <text x="62" y="366.0" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">0%</text>
+  <line x1="72" y1="300.5" x2="888" y2="300.5" stroke="#1e293b" stroke-width="1"/>
+  <text x="62" y="304.5" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">25%</text>
+  <line x1="72" y1="239.0" x2="888" y2="239.0" stroke="#1e293b" stroke-width="1"/>
+  <text x="62" y="243.0" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">50%</text>
+  <line x1="72" y1="177.5" x2="888" y2="177.5" stroke="#1e293b" stroke-width="1"/>
+  <text x="62" y="181.5" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">75%</text>
+  <line x1="72" y1="116.0" x2="888" y2="116.0" stroke="#1e293b" stroke-width="1"/>
+  <text x="62" y="120.0" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">100%</text>
+  <line x1="118.0" y1="92" x2="118.0" y2="382" stroke="#1e293b" stroke-width="1"/>
+  <text x="118.0" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">0% occ.</text>
+  <line x1="299.0" y1="92" x2="299.0" y2="382" stroke="#1e293b" stroke-width="1"/>
+  <text x="299.0" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">10% occ.</text>
+  <line x1="480.0" y1="92" x2="480.0" y2="382" stroke="#1e293b" stroke-width="1"/>
+  <text x="480.0" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">20% occ.</text>
+  <line x1="661.0" y1="92" x2="661.0" y2="382" stroke="#1e293b" stroke-width="1"/>
+  <text x="661.0" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">30% occ.</text>
+  <line x1="842.0" y1="92" x2="842.0" y2="382" stroke="#1e293b" stroke-width="1"/>
+  <text x="842.0" y="402" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">40% occ.</text>
+  <polyline fill="none" stroke="#34d399" stroke-width="3.2" points="118.0,122.8 299.0,172.4 480.0,221.9 661.0,288.5 842.0,326.1"/>
+  <circle cx="118.0" cy="122.8" r="4.2" fill="#34d399" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="299.0" cy="172.4" r="4.2" fill="#34d399" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="480.0" cy="221.9" r="4.2" fill="#34d399" stroke="#0b0f17" stroke-width="1.2"/>
+  <text x="480.0" y="211.9" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="700">56.9%</text>
+  <circle cx="661.0" cy="288.5" r="4.2" fill="#34d399" stroke="#0b0f17" stroke-width="1.2"/>
+  <text x="661.0" y="278.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="700">29.9%</text>
+  <circle cx="842.0" cy="326.1" r="4.2" fill="#34d399" stroke="#0b0f17" stroke-width="1.2"/>
+  <text x="842.0" y="316.1" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="700">14.6%</text>
+  <polyline fill="none" stroke="#38bdf8" stroke-width="2.4" points="118.0,122.8 299.0,133.1 480.0,235.6 661.0,310.8 842.0,341.5"/>
+  <circle cx="118.0" cy="122.8" r="4.2" fill="#38bdf8" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="299.0" cy="133.1" r="4.2" fill="#38bdf8" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="480.0" cy="235.6" r="4.2" fill="#38bdf8" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="661.0" cy="310.8" r="4.2" fill="#38bdf8" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="842.0" cy="341.5" r="4.2" fill="#38bdf8" stroke="#0b0f17" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#fbbf24" stroke-width="2.2" points="118.0,163.8 299.0,172.4 480.0,285.1 661.0,324.4 842.0,339.8"/>
+  <circle cx="118.0" cy="163.8" r="4.2" fill="#fbbf24" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="299.0" cy="172.4" r="4.2" fill="#fbbf24" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="480.0" cy="285.1" r="4.2" fill="#fbbf24" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="661.0" cy="324.4" r="4.2" fill="#fbbf24" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="842.0" cy="339.8" r="4.2" fill="#fbbf24" stroke="#0b0f17" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#a78bfa" stroke-width="2.2" points="118.0,116.0 299.0,244.1 480.0,314.2 661.0,327.8 842.0,339.8"/>
+  <circle cx="118.0" cy="116.0" r="4.2" fill="#a78bfa" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="299.0" cy="244.1" r="4.2" fill="#a78bfa" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="480.0" cy="314.2" r="4.2" fill="#a78bfa" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="661.0" cy="327.8" r="4.2" fill="#a78bfa" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="842.0" cy="339.8" r="4.2" fill="#a78bfa" stroke="#0b0f17" stroke-width="1.2"/>
+  <polyline fill="none" stroke="#fb7185" stroke-width="2.4" points="118.0,116.0 299.0,315.9 480.0,338.1 661.0,341.5 842.0,350.0"/>
+  <circle cx="118.0" cy="116.0" r="4.2" fill="#fb7185" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="299.0" cy="315.9" r="4.2" fill="#fb7185" stroke="#0b0f17" stroke-width="1.2"/>
+  <text x="309.0" y="319.9" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="700">18.8%</text>
+  <circle cx="480.0" cy="338.1" r="4.2" fill="#fb7185" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="661.0" cy="341.5" r="4.2" fill="#fb7185" stroke="#0b0f17" stroke-width="1.2"/>
+  <circle cx="842.0" cy="350.0" r="4.2" fill="#fb7185" stroke="#0b0f17" stroke-width="1.2"/>
+  <rect x="76" y="420" width="12" height="12" rx="3" fill="#34d399"/>
+  <text x="92" y="430" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8">Geo60 v3 (1 KB u8)</text>
+  <rect x="238" y="420" width="12" height="12" rx="3" fill="#38bdf8"/>
+  <text x="254" y="430" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8">Fourier MC (512 B)</text>
+  <rect x="400" y="420" width="12" height="12" rx="3" fill="#fbbf24"/>
+  <text x="416" y="430" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8">Fourier 2D (256 B)</text>
+  <rect x="562" y="420" width="12" height="12" rx="3" fill="#a78bfa"/>
+  <text x="578" y="430" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8">PCA-32x32 (4 KB)</text>
+  <rect x="714" y="420" width="12" height="12" rx="3" fill="#fb7185"/>
+  <text x="730" y="430" fill="#e6edf3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.8">Hu Stab (56 B)</text>
+  <text x="76" y="450" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5">Fourier MC leads at 10% occlusion (93.1%); Geo60 v3 leads across 20%–40% (56.9% / 29.9% / 14.6%); Hu collapses to 18.8% at 10%.</text>
+  <text x="892" y="481" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10">Geo60 Public Benchmark Suite · Tomás Perez Gorojovsky</text>
+</svg>
