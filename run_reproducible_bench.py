@@ -1847,6 +1847,64 @@ def run_test_5_heldout_organic(
 # CLI y salida legible
 # ---------------------------------------------------------------------------
 
+def _z240_circ_l1_dist(cat_u8: np.ndarray, q_u8: np.ndarray) -> np.ndarray:
+    """Public exact Z_240 circular L1 distance for arbitrary width D (512 B or 1024 B)."""
+    diff = np.abs(cat_u8.astype(np.int32) - q_u8.astype(np.int32)[None, :])
+    return np.minimum(diff, 240 - diff).sum(axis=1, dtype=np.int32)
+
+
+def run_test_6_dual_plane_tiered(
+    datasets: Dict[str, List[Dict[str, Any]]],
+    npz_data: Dict[str, np.ndarray],
+    seed: int = 1337,
+) -> Dict[str, Any]:
+    """Test 6 — Dual-Plane Balanced LOD (512 B + 512 B, Tiered K=16, D0 + D1) vs. Flat 1024 B."""
+    held_archs, held_queries = build_heldout_organic_dataset(seed=seed, size=256)
+    held_npz = _load_heldout_npz(held_archs)
+
+    def _eval_tiered(cat_1024: np.ndarray, q_sigs: np.ndarray, qlist: Sequence[Dict[str, Any]], top_k: int = 16) -> Dict[str, Any]:
+        cat_p0 = cat_1024[:, :512]
+        cat_p1 = cat_1024[:, 512:]
+        n_q = len(qlist)
+        k = min(top_k, cat_1024.shape[0])
+        h_flat = h_p0_r1 = h_p0_rk = h_tiered = 0
+        for i, q in enumerate(qlist):
+            gt = int(q["gt_id"])
+            qs = q_sigs[i]
+            if int(np.argmin(_z240_circ_l1_dist(cat_1024, qs))) == gt:
+                h_flat += 1
+            d0 = _z240_circ_l1_dist(cat_p0, qs[:512])
+            cand = np.argpartition(d0, k - 1)[:k]
+            cand = cand[np.argsort(d0[cand])]
+            if int(cand[0]) == gt:
+                h_p0_r1 += 1
+            if gt in cand:
+                h_p0_rk += 1
+            d1 = _z240_circ_l1_dist(cat_p1[cand], qs[512:])
+            best_local = int(np.argmin(d0[cand] + d1))
+            if int(cand[best_local]) == gt:
+                h_tiered += 1
+        return {
+            "queries": n_q,
+            "flat_1024_r1": round(h_flat / max(1, n_q), 4),
+            "plane0_512_r1": round(h_p0_r1 / max(1, n_q), 4),
+            "plane0_512_r16": round(h_p0_rk / max(1, n_q), 4),
+            "tiered_k16_r1": round(h_tiered / max(1, n_q), 4),
+        }
+
+    cat_eval = npz_data["catalog_sigs"]
+    return {
+        "top_k": 16,
+        "regimes": {
+            "scale_extreme": _eval_tiered(cat_eval, npz_data["scale_extreme_sigs"], datasets["scale_extreme"]),
+            "rot_arbitrary": _eval_tiered(cat_eval, npz_data["rot_arbitrary_sigs"], datasets["rot_arbitrary"]),
+            "hard_negatives": _eval_tiered(cat_eval, npz_data["hard_negatives_sigs"], datasets["hard_negatives"]),
+            "off_grid_stress": _eval_tiered(cat_eval, npz_data["off_grid_stress_sigs"], datasets["off_grid_stress"]),
+            "held_out_organic": _eval_tiered(held_npz["catalog_sigs"], held_npz["query_sigs"], held_queries),
+        },
+    }
+
+
 def run_all(
     seed: int = 42,
     n_drift_steps: int = 100_000,
@@ -1863,6 +1921,7 @@ def run_all(
     p3 = run_test_3_public_baselines(archs=archs, datasets=datasets, npz_data=npz_data)
     p4 = run_test_4_off_grid_angular_stress(archs=archs, datasets=datasets, npz_data=npz_data)
     p5 = run_test_5_heldout_organic(seed=1337)
+    p6 = run_test_6_dual_plane_tiered(datasets=datasets, npz_data=npz_data, seed=1337)
     return {
         "meta": {
             "seed": int(seed),
@@ -1877,6 +1936,7 @@ def run_all(
         "test_3_public_baselines": p3,
         "test_4_off_grid_angular_stress": p4,
         "test_5_heldout_organic": p5,
+        "test_6_dual_plane_tiered": p6,
     }
 
 
@@ -1965,6 +2025,15 @@ def _print_summary(res: Dict[str, Any]) -> None:
             f"    * {m_name:37s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
             f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
         )
+
+    if "test_6_dual_plane_tiered" in res:
+        t6 = res["test_6_dual_plane_tiered"]
+        print(f"\n[Test 6] Dual-Plane Balanced LOD (Plane 0 512 B + Plane 1 512 B, Tiered K={t6['top_k']}, D0 + D1) vs. Flat 1024 B:")
+        for rkey, st in t6["regimes"].items():
+            print(
+                f"    * {rkey:18s} (Q={st['queries']:3d}): Plane0 R@16={st['plane0_512_r16']:.4f} | "
+                f"Plane0 R@1={st['plane0_512_r1']:.4f} | Tiered K=16 R@1={st['tiered_k16_r1']:.4f} | Flat 1024 R@1={st['flat_1024_r1']:.4f}"
+            )
 
 
 def main() -> None:

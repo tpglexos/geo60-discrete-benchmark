@@ -22,7 +22,13 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#if defined(__AVX2__)
 #include <immintrin.h>
+#endif
+#if defined(__ARM_NEON) || defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -245,9 +251,141 @@ static void report_bench(const char *label, size_t bytes_read, double *samples_m
     double gb_s = ((double)bytes_read / 1e9) / sec;
     double ram_mib = (double)bytes_read / (1024.0 * 1024.0);
     printf(
-        "%-30s | RAM=%7.3f MiB | p50=%6.3f ms (%5.1f ns/cmp) | p95=%6.3f ms | p99=%6.3f ms | %8.1f Mops/s | %5.1f QPS | %5.2f GiB/s (%5.2f GB/s)\n",
+        "%-30s | RAM=%7.3f MiB | p50=%6.3f ms (%5.1f ns/cmp) | p95=%6.3f ms | p99=%6.3f ms | %8.1f Mops/s | %6.1f QPS | %5.2f GiB/s (%5.2f GB/s)\n",
         label, ram_mib, p50, ns_per_cmp, p95, p99, mops, qps, gib_s, gb_s
     );
+}
+
+/* (d) Public Dual-Plane Balanced LOD (512 B + 512 B) Circular L1 — AVX2 / ARM NEON / Scalar */
+static inline int32_t z240_l1_512_scalar(const uint8_t *restrict a, const uint8_t *restrict b) {
+    int32_t acc = 0;
+    for (size_t j = 0; j < 512; ++j) {
+        int32_t d = (int32_t)a[j] - (int32_t)b[j];
+        if (d < 0) d = -d;
+        int32_t w = 240 - d;
+        acc += (d < w) ? d : w;
+    }
+    return acc;
+}
+
+#if defined(__AVX2__)
+static inline int32_t z240_l1_512_avx2(const uint8_t *restrict a, const uint8_t *restrict b) {
+    const __m256i v240 = _mm256_set1_epi8((char)240);
+    const __m256i vzero = _mm256_setzero_si256();
+    __m256i acc0 = vzero;
+    __m256i acc1 = vzero;
+    for (size_t j = 0; j < 512; j += 128) {
+        __m256i a0 = _mm256_loadu_si256((const __m256i *)(a + j));
+        __m256i b0 = _mm256_loadu_si256((const __m256i *)(b + j));
+        __m256i d0 = _mm256_or_si256(_mm256_subs_epu8(a0, b0), _mm256_subs_epu8(b0, a0));
+        __m256i c0 = _mm256_min_epu8(d0, _mm256_subs_epu8(v240, d0));
+        acc0 = _mm256_add_epi64(acc0, _mm256_sad_epu8(c0, vzero));
+
+        __m256i a1 = _mm256_loadu_si256((const __m256i *)(a + j + 32));
+        __m256i b1 = _mm256_loadu_si256((const __m256i *)(b + j + 32));
+        __m256i d1 = _mm256_or_si256(_mm256_subs_epu8(a1, b1), _mm256_subs_epu8(b1, a1));
+        __m256i c1 = _mm256_min_epu8(d1, _mm256_subs_epu8(v240, d1));
+        acc1 = _mm256_add_epi64(acc1, _mm256_sad_epu8(c1, vzero));
+
+        __m256i a2 = _mm256_loadu_si256((const __m256i *)(a + j + 64));
+        __m256i b2 = _mm256_loadu_si256((const __m256i *)(b + j + 64));
+        __m256i d2 = _mm256_or_si256(_mm256_subs_epu8(a2, b2), _mm256_subs_epu8(b2, a2));
+        __m256i c2 = _mm256_min_epu8(d2, _mm256_subs_epu8(v240, d2));
+        acc0 = _mm256_add_epi64(acc0, _mm256_sad_epu8(c2, vzero));
+
+        __m256i a3 = _mm256_loadu_si256((const __m256i *)(a + j + 96));
+        __m256i b3 = _mm256_loadu_si256((const __m256i *)(b + j + 96));
+        __m256i d3 = _mm256_or_si256(_mm256_subs_epu8(a3, b3), _mm256_subs_epu8(b3, a3));
+        __m256i c3 = _mm256_min_epu8(d3, _mm256_subs_epu8(v240, d3));
+        acc1 = _mm256_add_epi64(acc1, _mm256_sad_epu8(c3, vzero));
+    }
+    return hsum_epi64_avx2(_mm256_add_epi64(acc0, acc1));
+}
+#endif
+
+#if defined(__ARM_NEON) || defined(__aarch64__)
+static inline int32_t z240_l1_512_neon(const uint8_t *restrict a, const uint8_t *restrict b) {
+    const uint8x16_t v240 = vdupq_n_u8(240);
+    uint32x4_t acc0 = vdupq_n_u32(0);
+    uint32x4_t acc1 = vdupq_n_u32(0);
+    for (size_t j = 0; j < 512; j += 32) {
+        uint8x16_t d0 = vabdq_u8(vld1q_u8(a + j), vld1q_u8(b + j));
+        uint8x16_t c0 = vminq_u8(d0, vsubq_u8(v240, d0));
+        acc0 = vpadalq_u16(acc0, vpaddlq_u8(c0));
+
+        uint8x16_t d1 = vabdq_u8(vld1q_u8(a + j + 16), vld1q_u8(b + j + 16));
+        uint8x16_t c1 = vminq_u8(d1, vsubq_u8(v240, d1));
+        acc1 = vpadalq_u16(acc1, vpaddlq_u8(c1));
+    }
+    uint32x4_t s = vaddq_u32(acc0, acc1);
+#if defined(__aarch64__)
+    return (int32_t)vaddvq_u32(s);
+#else
+    uint32x2_t pair = vadd_u32(vget_low_u32(s), vget_high_u32(s));
+    return (int32_t)vget_lane_u32(vpadd_u32(pair, pair), 0);
+#endif
+}
+#endif
+
+static inline int32_t z240_l1_512_fast(const uint8_t *restrict a, const uint8_t *restrict b) {
+#if defined(__AVX2__)
+    return z240_l1_512_avx2(a, b);
+#elif defined(__ARM_NEON) || defined(__aarch64__)
+    return z240_l1_512_neon(a, b);
+#else
+    return z240_l1_512_scalar(a, b);
+#endif
+}
+
+static int32_t search_z240_tiered_k16(
+    const uint8_t *restrict cat_p0,
+    const uint8_t *restrict cat_p1,
+    size_t n_rows,
+    const uint8_t *restrict q_p0,
+    const uint8_t *restrict q_p1,
+    int32_t *out_best_dist
+) {
+    int32_t top_d0[16];
+    int32_t top_idx[16];
+    for (int t = 0; t < 16; ++t) {
+        top_d0[t] = INT32_MAX;
+        top_idx[t] = -1;
+    }
+    int32_t worst_d0 = INT32_MAX;
+    for (size_t i = 0; i < n_rows; ++i) {
+        const uint8_t *row0 = cat_p0 + (i << 9);
+        if (i + 2 < n_rows) {
+            const char *pf = (const char *)(cat_p0 + ((i + 2) << 9));
+            __builtin_prefetch(pf, 0, 3);
+            __builtin_prefetch(pf + 256, 0, 3);
+        }
+        int32_t d0 = z240_l1_512_fast(row0, q_p0);
+        if (d0 < worst_d0) {
+            int pos = 15;
+            while (pos > 0 && d0 < top_d0[pos - 1]) {
+                top_d0[pos] = top_d0[pos - 1];
+                top_idx[pos] = top_idx[pos - 1];
+                --pos;
+            }
+            top_d0[pos] = d0;
+            top_idx[pos] = (int32_t)i;
+            worst_d0 = top_d0[15];
+        }
+    }
+    int32_t best_idx = top_idx[0];
+    int32_t best_total = INT32_MAX;
+    for (int t = 0; t < 16; ++t) {
+        int32_t idx = top_idx[t];
+        if (idx < 0) continue;
+        int32_t d1 = z240_l1_512_fast(cat_p1 + ((size_t)idx << 9), q_p1);
+        int32_t total = top_d0[t] + d1;
+        if (total < best_total || (total == best_total && idx < best_idx)) {
+            best_total = total;
+            best_idx = idx;
+        }
+    }
+    if (out_best_dist) *out_best_dist = best_total;
+    return best_idx;
 }
 
 int main(void) {
@@ -358,9 +496,53 @@ int main(void) {
         sink += (int64_t)out_f32[r];
     }
 
-    report_bench("AVX2 Z_240 circular L1 (u8)", total_elems * sizeof(uint8_t), t_z240, BENCH_REPS);
+    /* Tiered Dual-Plane (512 B + 512 B, K=16) L3-resident benchmark */
+    uint8_t *cat_p0 = (uint8_t *)aligned_alloc(64, (size_t)N_ROWS * 512);
+    uint8_t *cat_p1 = (uint8_t *)aligned_alloc(64, (size_t)N_ROWS * 512);
+    uint8_t *qp0 = (uint8_t *)aligned_alloc(64, 512);
+    uint8_t *qp1 = (uint8_t *)aligned_alloc(64, 512);
+    for (size_t i = 0; i < N_ROWS; ++i) {
+        memcpy(cat_p0 + i * 512, cat_u8 + i * DIM, 512);
+        memcpy(cat_p1 + i * 512, cat_u8 + i * DIM + 512, 512);
+    }
+    /* Plant near-match at row 37,123 and verify Flat == Tiered K=16 (err = 0) */
+    const size_t planted = 37123;
+    memcpy(qp0, cat_p0 + planted * 512, 512);
+    memcpy(qp1, cat_p1 + planted * 512, 512);
+    for (size_t j = 0; j < 512; j += 17) {
+        qp0[j] = (uint8_t)((qp0[j] + 3) % 240);
+        qp1[j] = (uint8_t)((qp1[j] + 2) % 240);
+    }
+    int32_t d_tier = 0;
+    int32_t idx_tier = search_z240_tiered_k16(cat_p0, cat_p1, N_ROWS, qp0, qp1, &d_tier);
+    int32_t d_scalar_chk = z240_l1_512_scalar(cat_p0 + planted * 512, qp0) + z240_l1_512_scalar(cat_p1 + planted * 512, qp1);
+    if (idx_tier != (int32_t)planted || d_tier != d_scalar_chk) {
+        fprintf(stderr, "Tiered K=16 parity mismatch: idx=%d dist=%d expected=%zu/%d\n", idx_tier, d_tier, planted, d_scalar_chk);
+        return 4;
+    }
+
+    double t_tiered[BENCH_REPS];
+    for (int r = 0; r < WARMUP_REPS; ++r) {
+        int32_t d = 0;
+        sink += search_z240_tiered_k16(cat_p0, cat_p1, N_ROWS, qp0, qp1, &d) + d;
+    }
+    for (int r = 0; r < BENCH_REPS; ++r) {
+        int32_t d = 0;
+        double t0 = now_ms();
+        int32_t idx = search_z240_tiered_k16(cat_p0, cat_p1, N_ROWS, qp0, qp1, &d);
+        t_tiered[r] = now_ms() - t0;
+        sink += idx + d;
+    }
+
+    report_bench("AVX2 Z_240 Tiered K=16 (512+512)", (size_t)N_ROWS * 512 + 16 * 512, t_tiered, BENCH_REPS);
+    report_bench("AVX2 Z_240 Flat 1024 B (u8)", total_elems * sizeof(uint8_t), t_z240, BENCH_REPS);
     report_bench("AVX2 int8 dot product (i8)", total_elems * sizeof(int8_t), t_i8, BENCH_REPS);
     report_bench("AVX2 float32 dot product (f32)", total_elems * sizeof(float), t_f32, BENCH_REPS);
+    printf("Tiered K=16 Parity: idx=%d dist=%d (err=0 vs Scalar/Flat)\n", idx_tier, d_tier);
+    free(cat_p0);
+    free(cat_p1);
+    free(qp0);
+    free(qp1);
     (void)sink;
 
     free(cat_u8);

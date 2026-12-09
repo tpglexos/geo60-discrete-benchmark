@@ -2,8 +2,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
   <rect width="960" height="540" rx="12" fill="#0b0f17"/>
   <rect x="1" y="1" width="958" height="538" rx="11" fill="none" stroke="#253047" stroke-width="1.5"/>
-  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Live Benchmark Evaluation (v2 .npz · 36 Base + 24 Held-Out Shapes)</text>
-  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Recall@1 % (Cluster Block Bootstrap 95% CIs): Geo60 Z₂₄₀ (1 KB u8) vs. Fourier Multi-Contour (512 B f32), PCA-32×32 (4 KB) &amp; Dense int8</text>
+  <text x="32" y="38" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="19" font-weight="700">Live Benchmark Evaluation (v3.0.0 .npz · 36 Base + 24 Held-Out Shapes)</text>
+  <text x="32" y="58" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">Recall@1 % (Cluster Block Bootstrap 95% CIs): Geo60 v3 Dual-Plane (1 KB u8) vs. Fourier Multi-Contour (512 B f32), PCA-32×32 &amp; Dense int8</text>
   <rect x="68" y="94" width="860" height="320" rx="8" fill="#121826" stroke="#253047"/>
   <line x1="68" y1="414.0" x2="928" y2="414.0" stroke="#1e293b" stroke-width="1"/>
   <text x="58" y="418.0" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">0%</text>
@@ -15,8 +15,8 @@
   <text x="58" y="197.5" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">75%</text>
   <line x1="68" y1="120.0" x2="928" y2="120.0" stroke="#1e293b" stroke-width="1"/>
   <text x="58" y="124.0" text-anchor="end" fill="#8b9bb4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11">100%</text>
-  <rect x="85.0" y="138.8" width="30" height="275.2" rx="4" fill="#34d399" fill-opacity="0.9"/>
-  <text x="100.0" y="132.8" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">93.6%</text>
+  <rect x="85.0" y="136.5" width="30" height="277.5" rx="4" fill="#34d399" fill-opacity="0.9"/>
+  <text x="100.0" y="130.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">94.4%</text>
   <rect x="121.0" y="143.8" width="30" height="270.2" rx="4" fill="#38bdf8" fill-opacity="0.9"/>
   <text x="136.0" y="137.8" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">91.9%</text>
   <rect x="157.0" y="190.3" width="30" height="223.7" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
@@ -24,8 +24,8 @@
   <rect x="193.0" y="120.0" width="30" height="294.0" rx="4" fill="#fb7185" fill-opacity="0.9"/>
   <text x="208.0" y="114.0" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">100.0%</text>
   <text x="154.0" y="436.0" text-anchor="middle" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="600">Scale 0.25x–4x</text>
-  <rect x="257.0" y="137.9" width="30" height="276.1" rx="4" fill="#34d399" fill-opacity="0.9"/>
-  <text x="272.0" y="131.9" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">93.9%</text>
+  <rect x="257.0" y="136.5" width="30" height="277.5" rx="4" fill="#34d399" fill-opacity="0.9"/>
+  <text x="272.0" y="130.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">94.4%</text>
   <rect x="293.0" y="136.5" width="30" height="277.5" rx="4" fill="#38bdf8" fill-opacity="0.9"/>
   <text x="308.0" y="130.5" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">94.4%</text>
   <rect x="329.0" y="217.9" width="30" height="196.1" rx="4" fill="#fbbf24" fill-opacity="0.9"/>
@@ -42,8 +42,8 @@
   <rect x="537.0" y="257.9" width="30" height="156.1" rx="4" fill="#fb7185" fill-opacity="0.9"/>
   <text x="552.0" y="251.9" text-anchor="middle" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">53.1%</text>
   <text x="498.0" y="436.0" text-anchor="middle" fill="#e6edf3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="600">Hard Negatives</text>
-  <rect x="601.0" y="137.9" width="30" height="276.1" rx="4" fill="#34d399" fill-opacity="0.9"/>
-  <text x="616.0" y="131.9" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">93.9%</text>
+  <rect x="601.0" y="136.5" width="30" height="277.5" rx="4" fill="#34d399" fill-opacity="0.9"/>
+  <text x="616.0" y="130.5" text-anchor="middle" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">94.4%</text>
   <rect x="637.0" y="136.5" width="30" height="277.5" rx="4" fill="#38bdf8" fill-opacity="0.9"/>
   <text x="652.0" y="130.5" text-anchor="middle" fill="#38bdf8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="700">94.4%</text>
   <rect x="673.0" y="214.7" width="30" height="199.3" rx="4" fill="#fbbf24" fill-opacity="0.9"/>

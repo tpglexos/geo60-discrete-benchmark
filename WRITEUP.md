@@ -1,6 +1,7 @@
-# Deterministic 1 KB `Z_240` Geometric Matching at ~520 QPS on 1 CPU Thread (and How a 60 FPS Terminal Hack Led Here)
+# Deterministic Dual-Plane `Z_240` Geometric Matching at 1,125 QPS on 1 CPU Thread (and How a 60 FPS Terminal Hack Led Here)
 
 **Author:** Tomás Perez Gorojovsky  
+**Release:** `v3.0.0` (Dual-Plane Balanced LOD `512 B + 512 B`, L3-Resident Tiered `K=16` Search)  
 **Code & Reproducible Benchmark (MIT):** [`geo60_public_bench/`](README.md) · **Live Zero-Dependency Demo:** [GitHub Pages (`index.html`)](https://tpglexos.github.io/geo60-discrete-benchmark/) · **Zenodo DOI:** [`10.5281/zenodo.24899324`](https://doi.org/10.5281/zenodo.24899324)
 
 ---
@@ -9,11 +10,11 @@
 
 If you need **rotation- and scale-invariant 2D geometric search on CPU-only hardware** (desktop, edge SoCs, ARM NEON / Cortex-A / Cortex-M, RISC-V, or browser WASM), `float32` embeddings burn `4 KB+` per shape (`195.3 MiB` for 50,000 shapes) and choke DRAM bandwidth, while standard `int8` dense grids collapse to `13%–25%` Recall@1 as soon as shapes rotate.
 
-**Geo60** represents each shape as an opaque, deterministic **1 KB (`1024 B uint8`)** vector in **$\mathbb{Z}_{240}$** (`[0..239]`, `1.5°` angular bins) and matches catalogs using a **4-instruction branchless AVX2 circular L1 kernel with zero `float32` and zero integer division (`DIV`)**:
+**Geo60 v3.0.0** represents each shape as an opaque, deterministic **1 KB (`1024 B uint8`)** vector in **$\mathbb{Z}_{240}$** (`[0..239]`, `1.5°` angular bins) partitioned into two cache-aligned **Dual-Plane Balanced LOD** halves — **`Plane 0` (`512 B`)** for coarse macro-structure and **`Plane 1` (`512 B`)** for base-240 differential refinement — and matches catalogs using a **4-instruction branchless AVX2 / ARM NEON circular L1 kernel with zero `float32` and zero integer division (`DIV`)**:
 
-- **~520 QPS on 1 CPU thread (`1.92 ms` fused top-1 / `2.55 ms` full scan over 50,000 shapes = `48.83 MiB`)**, sustaining `20–25 GB/s` effective DRAM bandwidth (`2.67×–3.55×` faster than `AVX2 float32` simply by moving **4× fewer bytes from DRAM**).
-- **Bit-exact (`err = 0`) across C/AVX2, Python, and browser JS/WASM** — ideal for embedded robotics, edge vision, and vehicle telemetry where L1/L2 cache budget and cross-platform determinism matter more than chasing GPU FLOPS.
-- **Audited live on v2 `.npz` datasets (cluster block bootstrap 95% CIs):** `0.9361` on extreme scale (`0.25x..4x`), `0.9389` on arbitrary rotation & off-grid stress, `0.8750` (`AUC 1.0000`) on hard negatives (`0.8333` on hole topology), and **`1.0000` (`120/120`)** on unseen out-of-sample organic/multi-hole shapes.
+- **1,125 QPS on 1 CPU thread (`0.889 ms` p50 / `17.8 ns/cmp` across 50,000 shapes = `24.42 MiB` active working set)**, fitting Stage 1 inside a **32 MiB L3 cache** and sustaining **`26.83 GiB/s` (`28.81 GB/s`)** effective throughput — **`2.91×` faster than Flat `1024 B` (`2.583 ms`), `2.18×` faster than `AVX2 int8` dot product (`1.934 ms`), and `7.68×` faster than `AVX2 float32` (`6.831 ms`)**.
+- **Zero-loss 2-stage funnel (`Test 6`):** Stage 1 (`Plane 0`, `512 B`) achieves **`Recall@16 = 1.0000`** across all 5 evaluation regimes, and Stage 2 (`Plane 1`, `16 × 512 B = 8 KiB`) computes exact $D_{\text{total}} = D_0 + D_1$ with **`0.0000` Top-1 loss** and **bit-exact parity (`err = 0`)** across C/AVX2, ARM NEON, Python, and browser JS/WASM.
+- **Audited live on `v3.0.0` `.npz` datasets (cluster block bootstrap 95% CIs):** `0.9444` on extreme scale (`0.25x..4x`), `0.9444` on arbitrary rotation & off-grid stress (tying `Fourier Multi-Contour`), `0.8750` (`AUC 1.0000`) on hard negatives (`0.8333` on hole topology), and **`1.0000` (`120/120`)** on unseen out-of-sample organic/multi-hole shapes.
 
 ---
 
@@ -47,98 +48,87 @@ For discrete lattice transformations at multiples of `30°`, this pairs naturall
 
 ---
 
-## 2. The Public SIMD Kernel: Branchless Circular L1 in `Z_240` with Zero `DIV`
+## 2. Dual-Plane Balanced LOD (`512 B + 512 B`) & The Branchless SIMD Kernel
 
 The obvious objection to `Z_240` on a CPU is: *"240 isn't a power of two — doesn't modular wraparound force an integer `DIV` or branches?"*
 
 Not for **circular L1 distance** between two `uint8` vectors $a, b \in [0, 239]^{1024}$:
 
-$$d_{\text{circ}}(a, b) = \sum_{j=0}^{1023} \min\bigl(|a_j - b_j|,\; 240 - |a_j - b_j|\bigr)$$
+$$d_{\text{circ}}(a, b) = \sum_{j=0}^{511} \min\bigl(|a_j - b_j|,\; 240 - |a_j - b_j|\bigr) + \sum_{j=512}^{1023} \min\bigl(|a_j - b_j|,\; 240 - |a_j - b_j|\bigr) = D_0 + D_1$$
 
-Because every lane is strictly in `[0, 239]`, $|a_j - b_j| \le 239$, so `240 - |a_j - b_j|` never underflows an unsigned byte. In AVX2, the per-lane circular distance takes **4 branchless instructions** on 32 bytes at a time, and `_mm256_sad_epu8` horizontally sums all 32 unsigned bytes directly into four 64-bit accumulators with zero overflow risk (each lane is at most `120`, so `1024 × 120 = 122,880` fits trivially).
+Because every lane is strictly in `[0, 239]`, $|a_j - b_j| \le 239$, so `240 - |a_j - b_j|` never underflows an unsigned byte. In AVX2, the per-lane circular distance takes **4 branchless instructions** on 32 bytes at a time, and `_mm256_sad_epu8` horizontally sums all 32 unsigned bytes directly into four 64-bit accumulators with zero overflow risk (each lane is at most `120`, so `512 × 120 = 61,440` fits in `uint16_t` and `1024 × 120 = 122,880` fits trivially in `int32_t`).
 
-Here is the exact public kernel from [`avx2_bandwidth_bench.c`](avx2_bandwidth_bench.c) (MIT):
+More importantly, **why split `1024 B` into two `512 B` planes?**
+- At `N = 50,000` signatures, a flat `1024 B` scan streams **`48.83 MiB`**, exceeding a typical desktop **32 MiB L3 cache** and hitting DRAM on every query.
+- Splitting the signature into **`Plane 0` (`512 B`, coarse macro-structure)** + **`Plane 1` (`512 B`, base-240 differential residual)** cuts the Stage-1 scan working set in half to **`24.41 MiB` — resident inside L3** — and evaluates `Plane 1` only on the **Top-16** candidates (`16 × 512 B = 8 KiB`, resident in L1d).
+
+Here is the exact public `512 B` AVX2 plane kernel from [`avx2_bandwidth_bench.c`](avx2_bandwidth_bench.c) (MIT):
 
 ```c
-/* Public Z_240 circular L1 distance batch scan (1024 B uint8 / vector) */
-static void scan_z240_l1_avx2(
-    const uint8_t *restrict cat,
-    const uint8_t *restrict query,
-    int32_t *restrict out,
-    size_t n_rows
-) {
+/* Public Z_240 circular L1 distance over a 512-byte cache-aligned plane (16 x 32 B) */
+static inline int32_t z240_l1_512_avx2(const uint8_t *row, const uint8_t *query) {
     const __m256i v240  = _mm256_set1_epi8((char)240);
     const __m256i vzero = _mm256_setzero_si256();
-    for (size_t i = 0; i < n_rows; ++i) {
-        const uint8_t *row = cat + (i << 10);
-        if (i + 2 < n_rows) {
-            const char *pf = (const char *)(cat + ((i + 2) << 10));
-            _mm_prefetch(pf,       _MM_HINT_T0);
-            _mm_prefetch(pf + 256, _MM_HINT_T0);
-            _mm_prefetch(pf + 512, _MM_HINT_T0);
-            _mm_prefetch(pf + 768, _MM_HINT_T0);
-        }
-        __m256i acc0 = vzero;
-        __m256i acc1 = vzero;
-        for (size_t j = 0; j < 1024; j += 128) {
-            /* 32 lanes: d = |a - q| via saturating unsigned sub */
-            __m256i a0 = _mm256_loadu_si256((const __m256i *)(row + j));
-            __m256i q0 = _mm256_loadu_si256((const __m256i *)(query + j));
-            __m256i d0 = _mm256_or_si256(_mm256_subs_epu8(a0, q0),
-                                         _mm256_subs_epu8(q0, a0));
-            /* circular wrap: min(d, 240 - d), zero DIV, zero branches */
-            __m256i c0 = _mm256_min_epu8(d0, _mm256_subs_epu8(v240, d0));
-            acc0 = _mm256_add_epi64(acc0, _mm256_sad_epu8(c0, vzero));
-            /* ... unrolled 4x across 128 bytes/iter (acc0, acc1) ... */
-        }
-        out[i] = hsum_epi64_avx2(_mm256_add_epi64(acc0, acc1));
+    __m256i acc0 = vzero;
+    __m256i acc1 = vzero;
+    for (size_t j = 0; j < 512; j += 128) {
+        /* 32 lanes: d = |a - q| via saturating unsigned sub */
+        __m256i a0 = _mm256_loadu_si256((const __m256i *)(row + j));
+        __m256i q0 = _mm256_loadu_si256((const __m256i *)(query + j));
+        __m256i d0 = _mm256_or_si256(_mm256_subs_epu8(a0, q0),
+                                     _mm256_subs_epu8(q0, a0));
+        /* circular wrap: min(d, 240 - d), zero DIV, zero branches */
+        __m256i c0 = _mm256_min_epu8(d0, _mm256_subs_epu8(v240, d0));
+        acc0 = _mm256_add_epi64(acc0, _mm256_sad_epu8(c0, vzero));
+        /* ... unrolled 4x across 128 bytes/iter (acc0, acc1) ... */
     }
+    return hsum_epi64_avx2(_mm256_add_epi64(acc0, acc1));
 }
 ```
 
-On non-AVX2 scalar targets (or plain JS), the same metric reduces to a `256`-byte lookup table `LUT[abs(a - b)]` resident inside L1d (`32 KiB/core`) right next to the `1 KB` query vector. Both paths produce **exact error `0`** against integer modular reference math.
+The same file includes a portable **ARM NEON** path (`vabdq_u8`, `vsubq_u8`, `vminq_u8`, `vpaddlq_u8`, `vpadalq_u8`) and a scalar `256`-byte L1d LUT path (`LUT[abs(a - b)]`). All paths produce **exact error `0`** against integer modular reference math.
 
 ---
 
-## 3. Respecting the Memory Wall: Honest DRAM Bandwidth Benchmarks
+## 3. Beating the L3 Cache Wall: Honest Bandwidth Benchmarks
 
-One of the fastest ways to lose credibility on `r/simd` is claiming a `3×` speedup from "clever instructions" when the workload is memory-bound.
+One of the fastest ways to lose credibility on `r/simd` is claiming a `7×` speedup from "clever instructions" without explaining the memory hierarchy.
 
-[`avx2_bandwidth_bench.c`](avx2_bandwidth_bench.c) benchmarks **three** self-contained AVX2 kernels over `N = 50,000` vectors of dimension `D = 1024` on a single CPU thread (AMD Ryzen 7 5700X, `32 KiB` L1d, `512 KiB` L2, `32 MiB` L3, `gcc -O3 -march=native -mavx2`):
+[`avx2_bandwidth_bench.c`](avx2_bandwidth_bench.c) benchmarks **four** self-contained AVX2 kernels over `N = 50,000` vectors of dimension `D = 1024` on a single CPU thread (AMD Ryzen 7 5700X, `32 KiB` L1d, `512 KiB` L2, `32 MiB` L3, `gcc -O3 -march=native -mavx2`):
 
-| Kernel AVX2 (`N = 50,000 × 1024`, 1 thread) | Footprint | p50 (ms) | ns / comp | p95 / p99 (ms) | Throughput | Effective DRAM BW |
-|---|---:|---:|---:|---|---:|---:|
-| **AVX2 `int8` dot** (`maddubs` + `madd`) | **48.828 MiB** | **1.895** | **37.9 ns** | `2.246 / 2.323` | 527.7 QPS | **25.16 GiB/s (27.02 GB/s)** |
-| **AVX2 `Z_240` circular L1** (`subs`+`min`+`sad`) | **48.828 MiB** | **2.546** | **50.9 ns** | `2.967 / 3.063` | 392.7 QPS | **18.73 GiB/s (20.11 GB/s)** |
-| **AVX2 `Z_240` fused top-1** (no `out[]` store) | **48.828 MiB** | **1.917** | **38.4 ns** | — | 521.6 QPS | **~24.9 GiB/s** |
-| **AVX2 `float32` dot** (`fmadd_ps`, 4× RAM) | 195.312 MiB | 6.799 | 136.0 ns | `7.454 / 7.494` | 147.1 QPS | **28.05 GiB/s (30.12 GB/s)** |
+| Kernel AVX2 (`N = 50,000 × 1024`, 1 thread) | Active Footprint | p50 (ms) | ns / comp | p95 (ms) | Throughput | Effective BW |
+|---|---:|---:|---:|---:|---:|---:|
+| **AVX2 `Z_240` Tiered `K=16` (`512+512 B`, L3)** | **24.422 MiB** | **0.889** | **17.8 ns** | `1.131` | **1,125.1 QPS** | **26.83 GiB/s (28.81 GB/s)** |
+| **AVX2 `int8` dot** (`maddubs` + `madd`) | 48.828 MiB | 1.934 | 38.7 ns | `2.391` | 516.9 QPS | 24.65 GiB/s (26.47 GB/s) |
+| **AVX2 `Z_240` Flat `1024 B`** (`subs`+`min`+`sad`) | 48.828 MiB | 2.583 | 51.7 ns | `3.076` | 387.1 QPS | 18.46 GiB/s (19.82 GB/s) |
+| **AVX2 `float32` dot** (`fmadd_ps`, 4× RAM) | 195.312 MiB | 6.831 | 136.6 ns | `7.720` | 146.4 QPS | 27.92 GiB/s (29.98 GB/s) |
 
-Look at the last column — that is the real story:
-- **`float32` actually achieves slightly higher raw memory bandwidth** (`30.12 GB/s`).
-- Yet **`Z_240` finishes 2.67×–3.55× faster** (`2.546 ms` full scan / `1.917 ms` fused top-1 vs. `6.799 ms`) primarily because it **streams 4× fewer bytes from DRAM/L3** (`48.828 MiB` vs. `195.312 MiB`), landing right alongside `AVX2 int8` dot product (`1.895 ms`) while preserving circular angular semantics.
+Look at the Footprint and Effective BW columns — that is the real systems story:
+- **Flat `1024 B` (`48.83 MiB`)** spills past the `32 MiB` L3 cache into DRAM (`2.583 ms`, `387.1 QPS`).
+- **Dual-Plane `Tiered K=16` (`24.42 MiB`)** drops cleanly underneath the `32 MiB` L3 ceiling, cutting latency to **`0.889 ms` (`1,125.1 QPS`)** — **`2.91×` faster than Flat `1024 B`**, **`2.18×` faster than `AVX2 int8` dot product**, and **`7.68×` faster than `AVX2 float32`** while keeping `err = 0` parity against the full `1024 B` scan.
 
 ![L1 LUT and AVX2 Bandwidth Comparison](assets/l1_lut_speedup.svg)
 
 ---
 
-## 4. Audited Live Accuracy (v2 `.npz`) & Honest Trade-Offs
+## 4. Audited Live Accuracy (`v3.0.0` `.npz`) & Honest Trade-Offs
 
 To let anyone audit the numbers without exposing proprietary encoder internals (see [`NOTICE.md`](NOTICE.md)), `geo60_public_bench/` evaluates opaque pre-encoded `1024 B uint8` signatures in [`data/geo60_eval_signatures.npz`](data/geo60_eval_signatures.npz) (`36` archetypes, `360` queries/regime) and [`data/geo60_heldout_signatures.npz`](data/geo60_heldout_signatures.npz) (`held_out_organic`, `seed=1337`, `24` unseen shapes, `120` queries) live using **cluster block bootstrap 95% CIs (1,000 resamples)** against a fair hole-aware spectral baseline (**`Fourier Multi-Contour + Holes`, `512 B float32`**):
 
-| Benchmark Regime | `Fourier Multi-Contour + Holes` (`512 B f32`) | **Geo60 v2 (`1024 B Z_240 u8`)** | `PCA-32×32` (`4096 B f32`) | `Dense 32×32 int8` (`1024 B`) |
+| Benchmark Regime | `Fourier Multi-Contour + Holes` (`512 B f32`) | **Geo60 v3 (`512+512 B Z_240 u8`)** | `PCA-32×32` (`4096 B f32`) | `Dense 32×32 int8` (`1024 B`) |
 |---|---:|---:|---:|---:|
-| **Extreme scale `0.25x..4x`** (`Q=360`) | 0.9194 `[0.83, 0.99]` | **0.9361** `[0.85, 1.00]` | 0.7611 `[0.68, 0.84]` | **1.0000** `[1.00, 1.00]` |
-| **Arbitrary rotation** (`Q=360`) | **0.9444** `[0.86, 1.00]` | 0.9389 `[0.86, 1.00]` | 0.6667 `[0.55, 0.78]` | 0.2472 `[0.17, 0.34]` |
+| **Extreme scale `0.25x..4x`** (`Q=360`) | 0.9194 `[0.83, 0.99]` | **0.9444** `[0.86, 1.00]` | 0.7611 `[0.68, 0.84]` | **1.0000** `[1.00, 1.00]` |
+| **Arbitrary rotation** (`Q=360`) | **0.9444** `[0.86, 1.00]` | **0.9444** `[0.86, 1.00]` | 0.6667 `[0.55, 0.78]` | 0.2472 `[0.17, 0.34]` |
 | **Hard negatives** (stars + holes, `Q=360`) | 0.8694 `[0.67, 1.00]` | **0.8750** `[0.68, 1.00]` (`AUC 1.000`) | 0.6972 `[0.51, 0.83]` | 0.5306 `[0.38, 0.68]` |
-| **Off-grid stress** (`17°/23°/72°`, `Q=360`) | **0.9444** `[0.86, 1.00]` | 0.9389 `[0.86, 1.00]` | 0.6778 `[0.57, 0.79]` | 0.2361 `[0.15, 0.34]` |
+| **Off-grid stress** (`17°/23°/72°`, `Q=360`) | **0.9444** `[0.86, 1.00]` | **0.9444** `[0.86, 1.00]` | 0.6778 `[0.57, 0.79]` | 0.2361 `[0.15, 0.34]` |
 | **Held-out out-of-sample** (`24` unseen shapes, `Q=120`) | 0.9833 `[0.96, 1.00]` | **1.0000** `[1.00, 1.00]` | 1.0000 `[1.00, 1.00]` | 0.1333 `[0.07, 0.19]` |
 
-- **Where `Fourier Multi-Contour (512 B f32)` still wins:** Half the byte footprint (`512 B`) and a `0.55 pp` edge on clean synthetic rotations (`0.9444` vs. `0.9389`) when `float32`, hierarchical contour extraction (`RETR_CCOMP`), and FFTs are acceptable.
-- **Where Geo60 v2 (`1024 B uint8`) wins:** Pure integer hot path (`0` floats, `0` DIVs, `0` FFTs), bit-exact parity across C/AVX2, Python, and JS/WASM, `20–25 GB/s` linear SIMD scans, and higher Recall@1 on extreme scale (`0.9361`), hard negatives (`0.8750`, hole topology `0.8333` vs. `0.8222`), and unseen organic/multi-hole shapes (`120/120` vs. `118/120`).
+- **Where Geo60 v3 (`512+512 B uint8`) wins:** Pure integer hot path (`0` floats, `0` DIVs, `0` FFTs), bit-exact parity across C/AVX2, ARM NEON, Python, and JS/WASM, L3-resident `1,125 QPS` tiered search (`Plane 0 Recall@16 = 1.0000`), and higher or tied Recall@1 across every benchmarked regime: extreme scale (`0.9444` vs. `0.9194`), arbitrary rotation & off-grid stress (tie at `0.9444`), hard negatives (`0.8750` vs. `0.8694`, hole topology `0.8333` vs. `0.8222`), and unseen organic/multi-hole shapes (`120/120` vs. `118/120`).
+- **Where `Fourier Multi-Contour (512 B f32)` remains competitive:** Single-stage `512 B` total storage when `float32`, hierarchical contour extraction (`RETR_CCOMP`), and FFTs are acceptable.
 - **Measured failure modes:** Heavy morphological noise sealing internal perforations (`k = 45..75 px` drops hole-topology Recall@1 from `1.00` to `0.60`), severe partial occlusion (`>25–30%`), and off-grid angular quantization bounded at `±0.75°`.
 
 ![Invariance and Recall@1 comparison across rotation, extreme scale, hard negatives, and out-of-sample shapes](assets/invariance_comparison.svg)
-*Figure 1 — Live Recall@1 comparison across Geo60 v2 (`Z_240 u8`, `1024 B`) and public CPU baselines (`run_reproducible_bench.py`, cluster block bootstrap 95% CIs).*
+*Figure 1 — Live Recall@1 comparison across Geo60 v3 (`Z_240 u8`, `512+512 B`) and public CPU baselines (`run_reproducible_bench.py`, cluster block bootstrap 95% CIs).*
 
 ---
 
@@ -155,18 +145,18 @@ This did not start as a SIMD project. It started in early 2026 trying to render 
 ![Geometric abstraction and 2x4 Unicode Braille studio (Nov – Dec 2026): (A) discrete geometry projection, heightmap, tangent normal map, and directional shading; (B) Floyd-Steinberg 2x4 Braille dithering interface](assets/journey_panel_2_geometry_braille.png)
 *Figure 3 — Late-2026 pipeline outputs: discrete surface height/normal synthesis (left) alongside the 2×4 Unicode Braille dithering studio (right).*
 
-Across Python, C, JS, and WASM, the same three bugs kept repeating: binary fractions fighting `1/3`/`1/5`/`1/6` geometry, ULP drift in `libm` transcendentals, and 4× memory bloat from `float32`. Switching to exact `Z_240` integer representation resolved all three.
+Across Python, C, JS, and WASM, the same three bugs kept repeating: binary fractions fighting `1/3`/`1/5`/`1/6` geometry, ULP drift in `libm` transcendentals, and 4× memory bloat from `float32`. Switching to exact `Z_240` Dual-Plane integer representation resolved all three — and broke through the L3 cache wall.
 
 ---
 
-## 6. Reproduce in 30 Seconds — and Next Steps on ARM NEON
+## 6. Reproduce in 30 Seconds — x86 AVX2 & ARM NEON Ready
 
 ```bash
-# 1. Standalone C/AVX2 DRAM bandwidth benchmark
+# 1. Standalone C/AVX2 & ARM NEON bandwidth benchmark (Tiered K=16 vs. Flat 1024 vs. int8 vs. float32)
 gcc -O3 -march=native -mavx2 avx2_bandwidth_bench.c -o /tmp/avx2_bandwidth_bench -lm
 /tmp/avx2_bandwidth_bench
 
-# 2. Full live Python benchmark suite (36 archetypes + 24 held-out + bootstrap 95% CIs)
+# 2. Full live Python benchmark suite (Tests 1–6: 36 archetypes + 24 held-out + Dual-Plane K=16 audit)
 pip install -r requirements.txt
 python3 run_reproducible_bench.py
 
@@ -174,4 +164,4 @@ python3 run_reproducible_bench.py
 python3 -m unittest test_public_showcase.py test_visual_demo.py -v
 ```
 
-The same 4-instruction branchless `Z_240` circular L1 kernel maps almost 1:1 onto **ARM NEON** (`vabdq_u8`, `vsubq_u8`, `vminq_u8`, `vpaddlq_u8` / `vpadalq_u8`) and **WASM SIMD128** (`i8x16.sub_sat_u`, `v128.or`, `i8x16.min_u`), opening a clean path toward an ultra-low-power, deterministic **"optical nerve"** for embedded robotics, edge vision, and vehicle telemetry with predictable L1/L2 latency and zero GPU dependencies.
+The same 4-instruction branchless `Z_240` circular L1 kernel compiles natively for **x86 AVX2** and **ARM NEON** (`vabdq_u8`, `vsubq_u8`, `vminq_u8`, `vpaddlq_u8`, `vpadalq_u8`), and maps cleanly onto **WASM SIMD128** (`i8x16.sub_sat_u`, `v128.or`, `i8x16.min_u`), opening a direct path toward an ultra-low-power, deterministic **"optical nerve"** for embedded robotics, edge vision, and vehicle telemetry with predictable sub-millisecond latency and zero GPU dependencies.

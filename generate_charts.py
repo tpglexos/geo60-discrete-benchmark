@@ -138,12 +138,12 @@ def generate_l1_lut_speedup_svg(out_path: Path) -> None:
     lines.append(f'  <text x="{rx + 18}" y="{ry + 46}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="10.5">avx2_bandwidth_bench.c (1 CPU thread) · p50 latency (ms) &amp; GB/s</text>')
 
     for i, (lbl, val, sub, col, vtxt) in enumerate([
-        ("NumPy SIMD u8", 12.69, "48.8 MiB", VIOLET, "12.69 ms"),
-        ("AVX2 f32 dot", 6.80, "195.3 MiB · 30.1 GB/s", ROSE, "6.80 ms"),
-        ("AVX2 Z₂₄₀ L1", 2.55, "48.8 MiB · 20.1 GB/s", CYAN, "2.55 ms"),
-        ("AVX2 int8 dot", 1.90, "48.8 MiB · 27.0 GB/s", EMERALD, "1.90 ms"),
+        ("AVX2 f32 dot", 6.83, "195.3 MiB · 30.0 GB/s", ROSE, "6.83 ms"),
+        ("AVX2 Z₂₄₀ Flat", 2.58, "48.8 MiB · 19.8 GB/s", VIOLET, "2.58 ms"),
+        ("AVX2 int8 dot", 1.93, "48.8 MiB · 26.5 GB/s", CYAN, "1.93 ms"),
+        ("Z₂₄₀ Tiered K16", 0.89, "24.4 MiB L3 · 1,125 QPS", EMERALD, "0.89 ms"),
     ]):
-        bh = max(14.0, (val / 14.5) * max_bar_h)
+        bh = max(14.0, (val / 7.8) * max_bar_h)
         bx = rx + 20 + i * 108
         by = base_y - bh
         lines.append(f'  <rect x="{bx}" y="{by:.1f}" width="92" height="{bh:.1f}" rx="6" fill="{col}" fill-opacity="0.90"/>')
@@ -151,7 +151,7 @@ def generate_l1_lut_speedup_svg(out_path: Path) -> None:
         lines.append(f'  <text x="{bx + 46.0:.1f}" y="{base_y + 19}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.5">{lbl}</text>')
         lines.append(f'  <text x="{bx + 46.0:.1f}" y="{base_y + 34}" text-anchor="middle" fill="{AMBER}" font-family="{FONT_MONO}" font-size="8.5">{sub}</text>')
     lines.append(f'  <line x1="{rx + 16}" y1="{base_y}" x2="{rx + rw - 16}" y2="{base_y}" stroke="{BORDER}" stroke-width="1.5"/>')
-    lines.append(f'  <text x="{rx + 18}" y="{base_y + 52}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">Speedup over f32 driven by moving 4× fewer bytes from DRAM/L3 (Z₂₄₀ fused top-1: 1.92 ms / 38.4 ns).</text>')
+    lines.append(f'  <text x="{rx + 18}" y="{base_y + 52}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">v3 Dual-Plane K=16 fits Plane 0 (24.4 MiB) in 32 MiB L3: 0.89 ms (17.8 ns/cmp, 2.91× vs Flat, 7.68× vs f32).</text>')
 
     lines.extend(_svg_footer(w, h))
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -161,8 +161,8 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
     w, h = 960, 540
     lines = _svg_header(
         w, h,
-        "Live Benchmark Evaluation (v2 .npz · 36 Base + 24 Held-Out Shapes)",
-        "Recall@1 % (Cluster Block Bootstrap 95% CIs): Geo60 Z₂₄₀ (1 KB u8) vs. Fourier Multi-Contour (512 B f32), PCA-32×32 (4 KB) & Dense int8",
+        "Live Benchmark Evaluation (v3.0.0 .npz · 36 Base + 24 Held-Out Shapes)",
+        "Recall@1 % (Cluster Block Bootstrap 95% CIs): Geo60 v3 Dual-Plane (1 KB u8) vs. Fourier Multi-Contour (512 B f32), PCA-32×32 & Dense int8",
     )
     px0, py0, pw, ph = 68, 94, 860, 320
     lines.append(f'  <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
@@ -176,11 +176,11 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
     groups = [
         (
             "Scale 0.25x–4x",
-            [("Geo60", 93.6, EMERALD), ("Fourier MC", 91.9, CYAN), ("PCA-32", 76.1, AMBER), ("Dense i8", 100.0, ROSE)],
+            [("Geo60", 94.4, EMERALD), ("Fourier MC", 91.9, CYAN), ("PCA-32", 76.1, AMBER), ("Dense i8", 100.0, ROSE)],
         ),
         (
             "Arb. Rotation",
-            [("Geo60", 93.9, EMERALD), ("Fourier MC", 94.4, CYAN), ("PCA-32", 66.7, AMBER), ("Dense i8", 24.7, ROSE)],
+            [("Geo60", 94.4, EMERALD), ("Fourier MC", 94.4, CYAN), ("PCA-32", 66.7, AMBER), ("Dense i8", 24.7, ROSE)],
         ),
         (
             "Hard Negatives",
@@ -188,7 +188,7 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
         ),
         (
             "Off-Grid Stress",
-            [("Geo60", 93.9, EMERALD), ("Fourier MC", 94.4, CYAN), ("PCA-32", 67.8, AMBER), ("Dense i8", 23.6, ROSE)],
+            [("Geo60", 94.4, EMERALD), ("Fourier MC", 94.4, CYAN), ("PCA-32", 67.8, AMBER), ("Dense i8", 23.6, ROSE)],
         ),
         (
             "Held-Out (24)",

@@ -39,8 +39,8 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
     def test_a_svg_charts_are_valid_xml_with_positive_dimensions(self) -> None:
         expected_metrics = {
             "cache_wall_n3_n6.svg": ["559", "272,791", "32 KiB", "512 KiB", "4.64 MB", "29.84 MB"],
-            "l1_lut_speedup.svg": ["810", "4,943", "12.69 ms", "6.80 ms", "2.55 ms", "1.90 ms", "48.8 MiB", "195.3 MiB", "38.4 ns"],
-            "invariance_comparison.svg": ["93.6%", "93.9%", "87.5%", "100.0%", "94.4%", "91.9%", "86.9%", "98.3%"],
+            "l1_lut_speedup.svg": ["810", "4,943", "0.89 ms", "2.58 ms", "1.93 ms", "6.83 ms", "24.4 MiB", "1,125 QPS", "17.8 ns"],
+            "invariance_comparison.svg": ["94.4%", "87.5%", "100.0%", "91.9%", "86.9%", "98.3%"],
             "z240_circle_comparison.svg": ["Z_240", "240 bins", "256 bins", "30° = 20", "45° = 30", "72° = 48"],
         }
         for fname, markers in expected_metrics.items():
@@ -80,13 +80,18 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
             "function computeRealPCAFromMask(",
             "LIVE JS COMPUTATION",
             "IMPORTED SUITE METRIC",
-            # Strong baseline Fourier Multi-Contour (512 B) + Geo60 v2 + Held-Out Organic (24 shapes)
+            # Strong baseline Fourier Multi-Contour (512 B) + Geo60 v3 Dual-Plane + Held-Out Organic (24 shapes)
             "Fourier Multi-Contour + Holes (512 B)",
+            "liveSearchMode",
+            "plane0Canvas",
+            "plane1Canvas",
+            "dualPlaneFunnelStatus",
             "0.8222",
             "0.8333",
-            "0.9389",
             "0.9444",
             "0.9833",
+            "1,125 QPS",
+            "24.42 MiB",
             "Held-Out Organic",
             "24 shapes",
             # Explicit linear interpolation label on morphological probe
