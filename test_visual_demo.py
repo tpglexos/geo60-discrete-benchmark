@@ -42,7 +42,8 @@ class TestGeo60VisualStagingV2(unittest.TestCase):
             "l1_lut_speedup.svg": ["810", "4,943", "1.06 ms", "2.22 ms", "0.93 ms", "3.45 ms", "24.4 MiB", "941 QPS", "N=200k"],
             "invariance_comparison.svg": ["94.4", "87.5", "100.0", "98.3", "92.5", "93.1", "sq_solid"],
             "mpeg7_benchmark.svg": ["MPEG-7", "66.0%", "91.1%", "71.4%", "38.9%", "0.9936", "1.14%"],
-            "occlusion_curve.svg": ["56.9%", "29.9%", "14.6%", "18.8%", "40% occ."],
+            "occlusion_curve.svg": ["56.9%", "29.9%", "14.6%", "18.8%", "Fourier 2D i8", "TIE vs FMC"],
+            "pareto_frontier.svg": ["Pareto Frontier", "F2D i8 (64 B)", "Geo60 K16", "17.1 ns/cmp", "0.975 Flat-NN@16"],
             "z240_circle_comparison.svg": ["Z_240", "240 bins", "256 bins", "30° = 20", "45° = 30", "72° = 48"],
         }
         for fname, markers in expected_metrics.items():

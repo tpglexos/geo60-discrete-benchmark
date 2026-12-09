@@ -1,0 +1,59 @@
+{
+  "schema_version": "geo60_funnel_50k_audit_v1",
+  "release": "v3.2.0",
+  "protocol": "Zero-shot MPEG-7 CE-Shape-1 Part B (1,400 queries) searched leave-one-out against N=50,000 catalog (1,400 MPEG-7 + 48,600 real system-font glyph distractors, 256x256 centered)",
+  "catalog_size": 50000,
+  "mpeg7_queries": 1400,
+  "distractors": 48600,
+  "unique_base_glyphs": 6000,
+  "seed": 2026,
+  "flat_1024_top1_loo": 0.8329,
+  "flat_1024_bullseye_r40": 0.5099,
+  "tiered_funnel": [
+    {
+      "K": 16,
+      "selectivity_pct": 0.032,
+      "plane0_flat_nn_recall": 0.975,
+      "tiered_top1_loo": 0.8407,
+      "delta_top1_loo_vs_flat": 0.0079,
+      "tiered_bullseye_r40": null,
+      "delta_bullseye_vs_flat": null
+    },
+    {
+      "K": 32,
+      "selectivity_pct": 0.064,
+      "plane0_flat_nn_recall": 0.9914,
+      "tiered_top1_loo": 0.835,
+      "delta_top1_loo_vs_flat": 0.0021,
+      "tiered_bullseye_r40": null,
+      "delta_bullseye_vs_flat": null
+    },
+    {
+      "K": 64,
+      "selectivity_pct": 0.128,
+      "plane0_flat_nn_recall": 0.9964,
+      "tiered_top1_loo": 0.8329,
+      "delta_top1_loo_vs_flat": 0.0,
+      "tiered_bullseye_r40": 0.5255,
+      "delta_bullseye_vs_flat": 0.0156
+    },
+    {
+      "K": 128,
+      "selectivity_pct": 0.256,
+      "plane0_flat_nn_recall": 1.0,
+      "tiered_top1_loo": 0.8329,
+      "delta_top1_loo_vs_flat": 0.0,
+      "tiered_bullseye_r40": 0.5159,
+      "delta_bullseye_vs_flat": 0.0061
+    },
+    {
+      "K": 256,
+      "selectivity_pct": 0.512,
+      "plane0_flat_nn_recall": 1.0,
+      "tiered_top1_loo": 0.8329,
+      "delta_top1_loo_vs_flat": 0.0,
+      "tiered_bullseye_r40": 0.5114,
+      "delta_bullseye_vs_flat": 0.0016
+    }
+  ]
+}

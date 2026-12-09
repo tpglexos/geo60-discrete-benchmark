@@ -161,7 +161,7 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
     w, h = 960, 540
     lines = _svg_header(
         w, h,
-        "Live Benchmark Evaluation (v3.0.1 Audit · 36 Base + 24 Held-Out Shapes)",
+        "Live Benchmark Evaluation (v3.2.0 Audit · 36 Base + 24 Held-Out Shapes)",
         "Recall@1 % (Paired Cluster Bootstrap 95% CIs): Geo60 v3 vs. Stabilized Hu, Fourier Multi-Contour, PCA-32×32 & Dense int8",
     )
     px0, py0, pw, ph = 68, 94, 860, 320
@@ -221,7 +221,7 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
         lines.append(f'  <rect x="{lx}" y="{ly - 10}" width="12" height="12" rx="3" fill="{col}"/>')
         lines.append(f'  <text x="{lx + 16}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.5">{lbl}</text>')
         lx += step
-    lines.append(f'  <text x="{px0 + 8}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.2">Note: 100% of Geo60 &amp; Fourier MC misses on Scale/Rot/Off-Grid (34/36=94.4%) are sq_solid vs. diamond_sq (same square rotated 45°); Hu collapses to 8.3% under 20% border occlusion.</text>')
+    lines.append(f'  <text x="{px0 + 8}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.2">Note: 100% of Geo60 &amp; Fourier MC misses on Scale/Rot/Off-Grid (34/36=94.4%) are sq_solid vs. diamond_sq (same square rotated 45°); Hu collapses to 9.7% under 20% border occlusion (144Q).</text>')
     lines.extend(_svg_footer(w, h))
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -292,15 +292,15 @@ def generate_mpeg7_benchmark_svg(out_path: Path) -> None:
 
 
 def generate_occlusion_curve_svg(out_path: Path) -> None:
-    w, h = 920, 495
+    w, h = 940, 515
     lines = _svg_header(
         w, h,
-        "Progressive Border Occlusion Curve (0% -> 40% · 36 Archetypes x 4 Sides = 144Q/Level)",
-        "Top-1 Recall degradation: Geo60 v3 (1 KB u8) vs. Fourier Multi-Contour, Fourier 2D, PCA-32x32 & Stabilized Hu Moments",
+        "Progressive Border Occlusion Curve (0% -> 40% · 36 Clusters x 4 Sides = 144Q/Level)",
+        "Top-1 Recall with paired 36-cluster bootstrap 95% CIs (Geo60 v3 vs. Fourier MC, Fourier 2D f32/int8, PCA-32x32 & Hu)",
     )
-    px0, py0, pw, ph = 72, 92, 816, 290
+    px0, py0, pw, ph = 72, 92, 836, 295
     lines.append(f'  <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
-    x_of = lambda pct: px0 + 46 + (pct / 40.0) * (pw - 92)
+    x_of = lambda pct: px0 + 48 + (pct / 40.0) * (pw - 96)
     y_of = lambda val: py0 + ph - 20 - (val / 100.0) * (ph - 44)
 
     for pct in (0, 25, 50, 75, 100):
@@ -313,36 +313,118 @@ def generate_occlusion_curve_svg(out_path: Path) -> None:
         lines.append(f'  <text x="{xx:.1f}" y="{py0 + ph + 20}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="11">{occ}% occ.</text>')
 
     series = [
-        ("Geo60 v3 (1 KB u8)", [97.22, 77.08, 56.94, 29.86, 14.58], EMERALD, 3.2),
-        ("Fourier MC (512 B f32)", [97.22, 93.06, 51.39, 20.83, 8.33], CYAN, 2.4),
-        ("Fourier 2D (256 B f32)", [80.56, 77.08, 31.25, 15.28, 9.03], AMBER, 2.2),
-        ("PCA-32x32 (4 KB f32)", [100.00, 47.92, 19.44, 13.89, 9.03], VIOLET, 2.2),
-        ("Hu Stab (56 B f64)", [100.00, 18.75, 9.72, 8.33, 4.86], ROSE, 2.4),
+        ("Geo60 v3 (1 KB u8)", [97.22, 77.08, 56.94, 29.86, 14.58], EMERALD, 3.2, ""),
+        ("Fourier MC (512 B f32)", [97.22, 93.06, 51.39, 20.83, 8.33], CYAN, 2.4, ""),
+        ("Fourier 2D int8 (64 B)", [80.56, 79.86, 31.25, 15.28, 9.03], AMBER, 2.2, "6,3"),
+        ("Fourier 2D f32 (256 B)", [80.56, 77.08, 31.25, 15.28, 9.03], "#facc15", 1.8, ""),
+        ("PCA-32x32 (4 KB f32)", [100.00, 47.92, 19.44, 13.89, 9.03], VIOLET, 2.2, ""),
+        ("Hu Stab (56 B f64)", [100.00, 18.75, 9.72, 8.33, 4.86], ROSE, 2.4, ""),
     ]
     occs = [0, 10, 20, 30, 40]
-    for name, vals, col, sw in series:
+    for name, vals, col, sw, dash in series:
         pts = " ".join(f"{x_of(o):.1f},{y_of(v):.1f}" for o, v in zip(occs, vals))
-        lines.append(f'  <polyline fill="none" stroke="{col}" stroke-width="{sw}" points="{pts}"/>')
+        dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
+        lines.append(f'  <polyline fill="none" stroke="{col}" stroke-width="{sw}"{dash_attr} points="{pts}"/>')
         for o, v in zip(occs, vals):
             cx, cy = x_of(o), y_of(v)
-            lines.append(f'  <circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.2" fill="{col}" stroke="{BG}" stroke-width="1.2"/>')
+            lines.append(f'  <circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.0" fill="{col}" stroke="{BG}" stroke-width="1.2"/>')
             if name.startswith("Geo60") and o in (20, 30, 40):
-                lines.append(f'  <text x="{cx:.1f}" y="{cy - 10:.1f}" text-anchor="middle" fill="{EMERALD}" font-family="{FONT_MONO}" font-size="9.5" font-weight="700">{v:.1f}%</text>')
-            elif name.startswith("Hu") and o == 10:
-                lines.append(f'  <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" fill="{ROSE}" font-family="{FONT_MONO}" font-size="9.5" font-weight="700">18.8%</text>')
+                tag = "TIE vs FMC / SIG vs F2D,PCA,Hu" if o in (20, 30) else "SIG vs Hu"
+                lines.append(f'  <text x="{cx:.1f}" y="{cy - 10:.1f}" text-anchor="middle" fill="{EMERALD}" font-family="{FONT_MONO}" font-size="9.2" font-weight="700">{v:.1f}%</text>')
+                if o == 20:
+                    lines.append(f'  <text x="{cx + 8:.1f}" y="{cy - 22:.1f}" text-anchor="middle" fill="{MUTED}" font-family="{FONT_MONO}" font-size="8.2">({tag})</text>')
+            elif name.startswith("Fourier MC") and o == 10:
+                lines.append(f'  <text x="{cx + 8:.1f}" y="{cy - 10:.1f}" text-anchor="middle" fill="{CYAN}" font-family="{FONT_MONO}" font-size="9.0" font-weight="700">93.1% (SIG)</text>')
+            elif name.startswith("Hu") and o in (10, 20):
+                lines.append(f'  <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" fill="{ROSE}" font-family="{FONT_MONO}" font-size="9.0" font-weight="700">{v:.1f}%</text>')
 
-    lx, ly = px0 + 4, py0 + ph + 48
+    lx, ly = px0 + 4, py0 + ph + 46
     for lbl, col, step in [
-        ("Geo60 v3 (1 KB u8)", EMERALD, 162),
-        ("Fourier MC (512 B)", CYAN, 162),
-        ("Fourier 2D (256 B)", AMBER, 162),
-        ("PCA-32x32 (4 KB)", VIOLET, 152),
-        ("Hu Stab (56 B)", ROSE, 140),
+        ("Geo60 v3 (1 KB)", EMERALD, 138),
+        ("Fourier MC (512 B)", CYAN, 152),
+        ("Fourier 2D i8 (64 B)", AMBER, 162),
+        ("Fourier 2D f32", "#facc15", 128),
+        ("PCA-32 (4 KB)", VIOLET, 126),
+        ("Hu Stab (56 B)", ROSE, 120),
     ]:
-        lines.append(f'  <rect x="{lx}" y="{ly - 10}" width="12" height="12" rx="3" fill="{col}"/>')
-        lines.append(f'  <text x="{lx + 16}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.8">{lbl}</text>')
+        lines.append(f'  <rect x="{lx}" y="{ly - 10}" width="11" height="11" rx="3" fill="{col}"/>')
+        lines.append(f'  <text x="{lx + 15}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.3">{lbl}</text>')
         lx += step
-    lines.append(f'  <text x="{px0 + 4}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">Fourier MC leads at 10% occlusion (93.1%); Geo60 v3 leads across 20%–40% (56.9% / 29.9% / 14.6%); Hu collapses to 18.8% at 10%.</text>')
+    lines.append(f'  <text x="{px0 + 4}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.2">Paired 36-cluster CIs: at 10% Fourier MC beats Geo60 (SIG); at 20%–30% Geo60 is TIE vs Fourier MC and SIG vs Fourier 2D (f32/i8), PCA &amp; Hu.</text>')
+    lines.extend(_svg_footer(w, h))
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def generate_pareto_frontier_svg(out_path: Path) -> None:
+    w, h = 960, 520
+    lines = _svg_header(
+        w, h,
+        "Pareto Frontier: AVX2 Search Latency (ns/cmp) vs. Multi-Regime Accuracy",
+        "N = 50,000 single-threaded AVX2 (log-x latency) across MPEG-7 Top-1 LOO, Hole Topology, and 20% Border Occlusion",
+    )
+    # 3 side-by-side panels sharing log-scale x-axis (1 ns -> 200 ns)
+    import math as _m
+    panels = [
+        (
+            28, 88, 294, 336,
+            "A. MPEG-7 Top-1 LOO (Solid)",
+            [
+                ("F2D i8 (64 B)", 1.4, 93.6, AMBER, 10, -8),
+                ("Geo60 K16", 17.1, 91.4, EMERALD, 10, -10),
+                ("Geo60 Flat", 56.8, 91.1, "#34d399", -6, 16),
+                ("FMC f32 (512 B)", 34.0, 86.9, CYAN, 8, 14),
+                ("PCA f32 (4 KB)", 137.8, 88.9, VIOLET, -54, -10),
+                ("Hu f64 (56 B)", 12.0, 55.4, ROSE, 10, 4),
+            ],
+        ),
+        (
+            334, 88, 294, 336,
+            "B. Hole Topology (Hard Neg.)",
+            [
+                ("F2D i8 (64 B)", 1.4, 0.0, AMBER, 10, -8),
+                ("Geo60 K16", 17.1, 83.3, EMERALD, 10, -10),
+                ("FMC f32 (512 B)", 34.0, 82.2, CYAN, 10, 12),
+                ("PCA f32 (4 KB)", 137.8, 77.2, VIOLET, -56, 14),
+                ("Hu f64 (56 B)", 12.0, 91.1, ROSE, 10, -8),
+            ],
+        ),
+        (
+            640, 88, 294, 336,
+            "C. 20% Border Occlusion",
+            [
+                ("F2D i8 (64 B)", 1.4, 31.3, AMBER, 10, -8),
+                ("Geo60 K16", 17.1, 56.9, EMERALD, 10, -10),
+                ("FMC f32 (512 B)", 34.0, 51.4, CYAN, 10, 12),
+                ("PCA f32 (4 KB)", 137.8, 19.4, VIOLET, -56, -8),
+                ("Hu f64 (56 B)", 12.0, 9.7, ROSE, 10, -8),
+            ],
+        ),
+    ]
+    log_min, log_max = _m.log10(1.0), _m.log10(200.0)
+    for px, py, pw, ph, title, pts in panels:
+        lines.append(f'  <rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
+        lines.append(f'  <text x="{px + 12}" y="{py + 24}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="12.5" font-weight="700">{escape(title)}</text>')
+        gx0, gy0, gw, gh = px + 42, py + 44, pw - 56, ph - 82
+        x_of = lambda ns: gx0 + ((_m.log10(max(1.0, ns)) - log_min) / (log_max - log_min)) * gw
+        y_of = lambda pct: gy0 + gh - (pct / 100.0) * gh
+        for pct in (0, 25, 50, 75, 100):
+            yy = y_of(pct)
+            lines.append(f'  <line x1="{gx0}" y1="{yy:.1f}" x2="{gx0 + gw}" y2="{yy:.1f}" stroke="{GRID}" stroke-width="1"/>')
+            lines.append(f'  <text x="{gx0 - 6}" y="{yy + 3.5:.1f}" text-anchor="end" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9">{pct}%</text>')
+        for tick in (1, 10, 100):
+            xx = x_of(tick)
+            lines.append(f'  <line x1="{xx:.1f}" y1="{gy0}" x2="{xx:.1f}" y2="{gy0 + gh}" stroke="{GRID}" stroke-width="1"/>')
+            lines.append(f'  <text x="{xx:.1f}" y="{gy0 + gh + 16}" text-anchor="middle" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9">{tick}ns</text>')
+        lines.append(f'  <text x="{gx0 + gw * 0.5:.1f}" y="{gy0 + gh + 30}" text-anchor="middle" fill="{MUTED}" font-family="{FONT_MONO}" font-size="8.5">Latency (ns/cmp, log scale) -></text>')
+        for lbl, ns, pct, col, dx, dy in pts:
+            cx, cy = x_of(ns), y_of(pct)
+            r = 6.5 if lbl.startswith("Geo60 K16") else 5.0
+            lines.append(f'  <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="{col}" stroke="{BG}" stroke-width="1.5"/>')
+            lines.append(f'  <text x="{cx + dx:.1f}" y="{cy + dy:.1f}" fill="{col}" font-family="{FONT_MONO}" font-size="8.5" font-weight="700">{escape(lbl)}</text>')
+
+    lines.append(f'  <rect x="28" y="438" width="906" height="48" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
+    lines.append(f'  <text x="44" y="458" fill="{AMBER}" font-family="{FONT_MONO}" font-size="10" font-weight="700">Pareto Takeaway: Fourier 2D int8 (64 B, 1.4 ns/cmp) dominates solid unoccluded silhouettes (93.6% MPEG-7), but drops to 0.0% on holes &amp; 31.3% at 20% occlusion.</text>')
+    lines.append(f'  <text x="44" y="475" fill="{EMERALD}" font-family="{FONT_MONO}" font-size="10" font-weight="700">Geo60 v3 Tiered K=16 (17.1 ns/cmp, pure uint8) sits on the general-purpose frontier: 91.4% MPEG-7, 83.3% holes, 56.9% at 20% occlusion &amp; 0.975 Flat-NN@16 in N=50k.</text>')
     lines.extend(_svg_footer(w, h))
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -354,7 +436,8 @@ def main() -> None:
     generate_invariance_comparison_svg(ASSETS_DIR / "invariance_comparison.svg")
     generate_mpeg7_benchmark_svg(ASSETS_DIR / "mpeg7_benchmark.svg")
     generate_occlusion_curve_svg(ASSETS_DIR / "occlusion_curve.svg")
-    print("Generated 5 English v3.1.0 SVG charts in", ASSETS_DIR.name)
+    generate_pareto_frontier_svg(ASSETS_DIR / "pareto_frontier.svg")
+    print("Generated 6 English v3.2.0 SVG charts in", ASSETS_DIR.name)
 
 
 if __name__ == "__main__":

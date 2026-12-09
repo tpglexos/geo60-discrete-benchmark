@@ -994,6 +994,13 @@ def _fourier_2d_vec(mask: np.ndarray, n_samples: int = 256, n_harmonics: int = 3
     return (mags / norm).astype(np.float32) if norm > 1e-12 else mags
 
 
+def _fourier_2d_int8_vec(mask: np.ndarray, n_samples: int = 256, n_harmonics: int = 32) -> np.ndarray:
+    """Uniform per-vector int8 quantization (64 B) of the 64-dim Fourier 2D Contour descriptor."""
+    v = _fourier_2d_vec(mask, n_samples=n_samples, n_harmonics=n_harmonics)
+    peak = max(1e-8, float(np.max(np.abs(v))))
+    return np.clip(np.round(v / peak * 127.0), -127, 127).astype(np.int8)
+
+
 def _contour_fft_mags(cnt_xy: np.ndarray, n_samples: int, n_harmonics: int) -> np.ndarray:
     """Magnitudes normalizadas de ±n_harmonics armónicos complejos sobre un contorno cerrado."""
     dim = 2 * n_harmonics

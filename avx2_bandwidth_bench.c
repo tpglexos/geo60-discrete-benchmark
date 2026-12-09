@@ -264,6 +264,30 @@ static inline float f32_dot_512_fast(const float *restrict a, const float *restr
 
 /* ---- Flat D=1024 Batch Scans ---- */
 
+static void scan_int8_dot_64b_flat(const int8_t *restrict cat, const int8_t *restrict query, int32_t *restrict out, size_t n_rows) {
+#if defined(__AVX2__)
+    const __m256i vones = _mm256_set1_epi16(1);
+    const __m256i q0 = _mm256_loadu_si256((const __m256i *)(query));
+    const __m256i q1 = _mm256_loadu_si256((const __m256i *)(query + 32));
+    for (size_t i = 0; i < n_rows; ++i) {
+        const int8_t *row = cat + (i << 6);
+        __m256i a0 = _mm256_loadu_si256((const __m256i *)(row));
+        __m256i a1 = _mm256_loadu_si256((const __m256i *)(row + 32));
+        __m256i p0 = _mm256_maddubs_epi16(_mm256_abs_epi8(a0), _mm256_sign_epi8(q0, a0));
+        __m256i p1 = _mm256_maddubs_epi16(_mm256_abs_epi8(a1), _mm256_sign_epi8(q1, a1));
+        __m256i acc = _mm256_add_epi32(_mm256_madd_epi16(p0, vones), _mm256_madd_epi16(p1, vones));
+        out[i] = hsum_epi32_avx2(acc);
+    }
+#else
+    for (size_t i = 0; i < n_rows; ++i) {
+        const int8_t *row = cat + (i << 6);
+        int32_t acc = 0;
+        for (size_t j = 0; j < 64; ++j) acc += (int32_t)row[j] * (int32_t)query[j];
+        out[i] = acc;
+    }
+#endif
+}
+
 static void scan_z240_l1_flat(const uint8_t *restrict cat, const uint8_t *restrict query, int32_t *restrict out, size_t n_rows) {
     for (size_t i = 0; i < n_rows; ++i) {
         const uint8_t *row = cat + (i << 10);
@@ -488,12 +512,14 @@ static int run_suite_for_n(size_t n_rows, int warmup_reps, int bench_reps, const
     float *f32_p0 = (float *)aligned_alloc(64, half_elems * sizeof(float));
     float *f32_p1 = (float *)aligned_alloc(64, half_elems * sizeof(float));
 
+    int8_t *cat_i8_64 = (int8_t *)aligned_alloc(64, n_rows * 64 * sizeof(int8_t));
+    int8_t *q_i8_64 = (int8_t *)aligned_alloc(64, 64 * sizeof(int8_t));
     int32_t *out_i32 = (int32_t *)aligned_alloc(64, n_rows * sizeof(int32_t));
     float *out_f32 = (float *)aligned_alloc(64, n_rows * sizeof(float));
 
     if (!cat_u8 || !q_u8 || !cat_i8 || !q_i8 || !cat_f32 || !q_f32 ||
         !u8_p0 || !u8_p1 || !i8_p0 || !i8_p1 || !f32_p0 || !f32_p1 ||
-        !out_i32 || !out_f32) {
+        !cat_i8_64 || !q_i8_64 || !out_i32 || !out_f32) {
         fprintf(stderr, "Allocation failed for N=%zu\n", n_rows);
         return 1;
     }
@@ -512,12 +538,14 @@ static int run_suite_for_n(size_t n_rows, int warmup_reps, int bench_reps, const
         memcpy(i8_p1 + i * HALF_DIM, cat_i8 + i * DIM + HALF_DIM, HALF_DIM * sizeof(int8_t));
         memcpy(f32_p0 + i * HALF_DIM, cat_f32 + i * DIM, HALF_DIM * sizeof(float));
         memcpy(f32_p1 + i * HALF_DIM, cat_f32 + i * DIM + HALF_DIM, HALF_DIM * sizeof(float));
+        memcpy(cat_i8_64 + i * 64, cat_i8 + i * DIM, 64 * sizeof(int8_t));
     }
 
     /* Plant near-match at row ~74% of N for apples-to-apples Tiered K=16 verification */
     const size_t planted = (n_rows * 37123) / 50000;
     memcpy(q_u8, cat_u8 + planted * DIM, DIM * sizeof(uint8_t));
     memcpy(q_i8, cat_i8 + planted * DIM, DIM * sizeof(int8_t));
+    memcpy(q_i8_64, cat_i8_64 + planted * 64, 64 * sizeof(int8_t));
     memcpy(q_f32, cat_f32 + planted * DIM, DIM * sizeof(float));
     for (size_t j = 0; j < DIM; j += 17) {
         q_u8[j] = (uint8_t)((q_u8[j] + 3) % 240);
@@ -550,6 +578,16 @@ static int run_suite_for_n(size_t n_rows, int warmup_reps, int bench_reps, const
         if (err > max_f32_err) max_f32_err = err;
     }
 
+    scan_int8_dot_64b_flat(cat_i8_64, q_i8_64, out_i32, 256);
+    for (size_t i = 0; i < 256; ++i) {
+        int32_t ref = 0;
+        for (size_t j = 0; j < 64; ++j) ref += (int32_t)cat_i8_64[i * 64 + j] * (int32_t)q_i8_64[j];
+        if (out_i32[i] != ref) {
+            fprintf(stderr, "int8 64B flat mismatch at row %zu\n", i);
+            return 5;
+        }
+    }
+
     int32_t d_u8 = 0, s_i8 = 0;
     float s_f32 = 0.0f;
     int32_t idx_u8 = search_z240_tiered_k16(u8_p0, u8_p1, n_rows, q_u8, q_u8 + 512, &d_u8);
@@ -564,10 +602,19 @@ static int run_suite_for_n(size_t n_rows, int warmup_reps, int bench_reps, const
     double *t_u8_flat = (double *)malloc((size_t)bench_reps * sizeof(double));
     double *t_i8_flat = (double *)malloc((size_t)bench_reps * sizeof(double));
     double *t_f32_flat = (double *)malloc((size_t)bench_reps * sizeof(double));
+    double *t_i8_64_flat = (double *)malloc((size_t)bench_reps * sizeof(double));
     double *t_u8_tier = (double *)malloc((size_t)bench_reps * sizeof(double));
     double *t_i8_tier = (double *)malloc((size_t)bench_reps * sizeof(double));
     double *t_f32_tier = (double *)malloc((size_t)bench_reps * sizeof(double));
     volatile int64_t sink = 0;
+
+    for (int r = 0; r < warmup_reps; ++r) { scan_int8_dot_64b_flat(cat_i8_64, q_i8_64, out_i32, n_rows); sink += out_i32[r]; }
+    for (int r = 0; r < bench_reps; ++r) {
+        double t0 = now_ms();
+        scan_int8_dot_64b_flat(cat_i8_64, q_i8_64, out_i32, n_rows);
+        t_i8_64_flat[r] = now_ms() - t0;
+        sink += out_i32[r];
+    }
 
     for (int r = 0; r < warmup_reps; ++r) { scan_z240_l1_flat(cat_u8, q_u8, out_i32, n_rows); sink += out_i32[r]; }
     for (int r = 0; r < bench_reps; ++r) {
@@ -622,7 +669,8 @@ static int run_suite_for_n(size_t n_rows, int warmup_reps, int bench_reps, const
 
     printf("=== AVX2 Apples-to-Apples Benchmark: N=%zu, D=%d (%s, single-threaded) ===\n", n_rows, DIM, regime_tag);
     printf("Verification: Z_240 err=0 | int8 err=0 | float32 max_abs_err=%.2e | Tiered K=16 parity idx=%d (err=0)\n", max_f32_err, idx_u8);
-    printf("-- Flat Full-Vector Scans (D=1024) --\n");
+    printf("-- Flat Full-Vector Scans (D=64 compact & D=1024) --\n");
+    (void)report_bench("Flat   int8 dot  (  64 B i8, F2D)", n_rows, n_rows * 64 * sizeof(int8_t), t_i8_64_flat, bench_reps);
     double p50_u8_f = report_bench("Flat   Z_240 L1  (1024 B u8)", n_rows, total_elems * sizeof(uint8_t), t_u8_flat, bench_reps);
     double p50_i8_f = report_bench("Flat   int8 dot  (1024 B i8)", n_rows, total_elems * sizeof(int8_t), t_i8_flat, bench_reps);
     double p50_f32_f = report_bench("Flat   f32  dot  (4096 B f32)", n_rows, total_elems * sizeof(float), t_f32_flat, bench_reps);
@@ -637,9 +685,10 @@ static int run_suite_for_n(size_t n_rows, int warmup_reps, int bench_reps, const
            p50_i8_t / p50_u8_t, p50_f32_t / p50_u8_t);
 
     (void)sink;
-    free(t_u8_flat); free(t_i8_flat); free(t_f32_flat);
+    free(t_u8_flat); free(t_i8_flat); free(t_f32_flat); free(t_i8_64_flat);
     free(t_u8_tier); free(t_i8_tier); free(t_f32_tier);
     free(cat_u8); free(q_u8); free(cat_i8); free(q_i8); free(cat_f32); free(q_f32);
+    free(cat_i8_64); free(q_i8_64);
     free(u8_p0); free(u8_p1); free(i8_p0); free(i8_p1); free(f32_p0); free(f32_p1);
     free(out_i32); free(out_f32);
     return 0;

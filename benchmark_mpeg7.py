@@ -41,6 +41,7 @@ import cv2
 import numpy as np
 
 from run_reproducible_bench import (
+    _fourier_2d_int8_vec,
     _fourier_2d_vec,
     _fourier_multicontour_vec,
     _hu_vec,
@@ -243,18 +244,24 @@ def main() -> None:
     hu_mat = np.vstack([_hu_vec(m) for m in masks])
     fmc_mat = np.vstack([_fourier_multicontour_vec(m) for m in masks])
     f2d_mat = np.vstack([_fourier_2d_vec(m) for m in masks])
+    f2d_i8_mat = np.vstack([_fourier_2d_int8_vec(m) for m in masks])
     pca_mat = np.vstack([_pca_dense_vec(m) for m in masks])
 
     # Pairwise distances
     hu_dist = np.linalg.norm(hu_mat[:, None, :] - hu_mat[None, :, :], axis=2)
     fmc_dist = 1.0 - (fmc_mat @ fmc_mat.T).astype(np.float64)
     f2d_dist = 1.0 - (f2d_mat @ f2d_mat.T).astype(np.float64)
+    f2d_i8_f = f2d_i8_mat.astype(np.float32)
+    f2d_i8_norms = np.maximum(1e-8, np.linalg.norm(f2d_i8_f, axis=1, keepdims=True))
+    f2d_i8_u = f2d_i8_f / f2d_i8_norms
+    f2d_i8_dist = 1.0 - (f2d_i8_u @ f2d_i8_u.T).astype(np.float64)
     pca_dist = 1.0 - (pca_mat @ pca_mat.T).astype(np.float64)
 
     results = [("Geo60 v3 Flat (1024 B u8)", g60_bull, g60_loo)]
     for name, dm in (
         ("Fourier Multi-Contour + Holes (512 B f32)", fmc_dist),
         ("Fourier 2D Contour (256 B f32)", f2d_dist),
+        ("Fourier 2D Contour int8 (64 B i8)", f2d_i8_dist),
         ("PCA-32x32 (4096 B f32)", pca_dist),
         ("Hu Moments stabilized (56 B f64)", hu_dist),
     ):
