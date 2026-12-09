@@ -1,62 +1,157 @@
 {
-  "schema_version": "geo60_pareto_50k_audit_v1",
-  "release": "v4.0.0",
-  "protocol": "Zero-shot MPEG-7 CE-Shape-1 Part B (1,400 queries) searched leave-one-out against N=50,000 catalog (1,400 MPEG-7 + 48,600 real system-font glyph distractors, 256x256 centered, seed=2026)",
+  "schema_version": "geo60_pareto_50k_audit_v2",
+  "release": "v4.0.1",
+  "protocol": "MPEG-7 CE-Shape-1 Part B (1,400 queries) searched leave-one-out against N=50,000 catalog (1,400 MPEG-7 + 48,600 real system-font glyph distractors, 256x256 centered, seed=2026) with 70-class paired bootstrap 95% CIs",
   "catalog_size": 50000,
   "mpeg7_queries": 1400,
   "distractors": 48600,
   "unique_base_glyphs": 6000,
   "seed": 2026,
-  "reproducibility_note": "The 50k distractor archive (~50 MB) is not uploaded due to the 25 MB GitHub file limit; distractor glyphs depend on locally installed system fonts. See generate_distractors_50k.py for the deterministic OpenCV Hershey fallback.",
+  "reproducibility_note": "Glyph distractors have high hole density (favorable to hole-aware descriptors) and depend on locally installed system fonts. Full 50k descriptor archives (~50 MB) are omitted due to GitHub's 25 MB file limit and can be hosted on Zenodo for external verification.",
   "contenders": [
     {
-      "method": "Geo60-512 (Plane 0 Only, Z_240 u8)",
+      "method": "Geo60-512 (Z_240 u8, primary)",
       "bytes": 512,
-      "top1_loo": 0.8800,
-      "bullseye_r40": 0.5310,
-      "avx2_ns_per_cmp_50k_median": 18.0
+      "top1_loo": 0.88,
+      "top1_loo_ci95": [
+        0.8486,
+        0.9107
+      ],
+      "bullseye_r40": 0.531,
+      "bullseye_r40_ci95": [
+        0.4757,
+        0.5953
+      ]
     },
     {
-      "method": "Geo60 v3 Tiered K=16 (512+512 B u8)",
-      "bytes": 1024,
-      "top1_loo": 0.8407,
-      "bullseye_r40": null,
-      "avx2_ns_per_cmp_50k_median": 20.9
-    },
-    {
-      "method": "Geo60 v3 Tiered K=64 (512+512 B u8)",
-      "bytes": 1024,
-      "top1_loo": 0.8329,
-      "bullseye_r40": 0.5255,
-      "avx2_ns_per_cmp_50k_median": null
-    },
-    {
-      "method": "Geo60 v3 Flat (1024 B u8, ablation ref)",
+      "method": "Geo60 v3 Flat (1024 B u8, abl.)",
       "bytes": 1024,
       "top1_loo": 0.8329,
+      "top1_loo_ci95": [
+        0.7871,
+        0.8757
+      ],
+      "paired_delta_loo_vs_geo60_512": {
+        "delta": 0.0471,
+        "ci95_low": 0.03,
+        "ci95_high": 0.0679,
+        "significant": true
+      },
       "bullseye_r40": 0.5099,
-      "avx2_ns_per_cmp_50k_median": 44.2
+      "bullseye_r40_ci95": [
+        0.4532,
+        0.5749
+      ],
+      "paired_delta_bullseye_vs_geo60_512": {
+        "delta": 0.0211,
+        "ci95_low": 0.0131,
+        "ci95_high": 0.03,
+        "significant": true
+      }
     },
     {
-      "method": "Fourier 2D Contour int8 (64 B i8)",
+      "method": "Fourier 2D int8 (64 B i8)",
       "bytes": 64,
-      "top1_loo": 0.8450,
+      "top1_loo": 0.845,
+      "top1_loo_ci95": [
+        0.7979,
+        0.8886
+      ],
+      "paired_delta_loo_vs_geo60_512": {
+        "delta": 0.035,
+        "ci95_low": 0.0043,
+        "ci95_high": 0.0686,
+        "significant": true
+      },
       "bullseye_r40": 0.4722,
-      "avx2_ns_per_cmp_50k_median": 1.5
+      "bullseye_r40_ci95": [
+        0.4115,
+        0.5437
+      ],
+      "paired_delta_bullseye_vs_geo60_512": {
+        "delta": 0.0588,
+        "ci95_low": 0.0187,
+        "ci95_high": 0.0943,
+        "significant": true
+      }
     },
     {
-      "method": "Fourier Multi-Contour int8 (128 B i8)",
+      "method": "Fourier 2D int8 (512 B i8, ctrl)",
+      "bytes": 512,
+      "top1_loo": 0.8421,
+      "top1_loo_ci95": [
+        0.795,
+        0.8864
+      ],
+      "paired_delta_loo_vs_geo60_512": {
+        "delta": 0.0379,
+        "ci95_low": 0.0064,
+        "ci95_high": 0.0729,
+        "significant": true
+      },
+      "bullseye_r40": 0.4717,
+      "bullseye_r40_ci95": [
+        0.4116,
+        0.5432
+      ],
+      "paired_delta_bullseye_vs_geo60_512": {
+        "delta": 0.0593,
+        "ci95_low": 0.0189,
+        "ci95_high": 0.0946,
+        "significant": true
+      }
+    },
+    {
+      "method": "Fourier MC int8 (128 B i8)",
       "bytes": 128,
       "top1_loo": 0.7907,
+      "top1_loo_ci95": [
+        0.7393,
+        0.84
+      ],
+      "paired_delta_loo_vs_geo60_512": {
+        "delta": 0.0893,
+        "ci95_low": 0.055,
+        "ci95_high": 0.1264,
+        "significant": true
+      },
       "bullseye_r40": 0.4594,
-      "avx2_ns_per_cmp_50k_median": 2.5
+      "bullseye_r40_ci95": [
+        0.3942,
+        0.5355
+      ],
+      "paired_delta_bullseye_vs_geo60_512": {
+        "delta": 0.0715,
+        "ci95_low": 0.0349,
+        "ci95_high": 0.1057,
+        "significant": true
+      }
     },
     {
-      "method": "Fourier Multi-Contour f32 (512 B f32)",
+      "method": "Fourier MC int8 (512 B i8, ctrl)",
       "bytes": 512,
-      "top1_loo": 0.7900,
-      "bullseye_r40": 0.4605,
-      "avx2_ns_per_cmp_50k_median": null
+      "top1_loo": 0.7921,
+      "top1_loo_ci95": [
+        0.74,
+        0.8407
+      ],
+      "paired_delta_loo_vs_geo60_512": {
+        "delta": 0.0879,
+        "ci95_low": 0.0529,
+        "ci95_high": 0.1264,
+        "significant": true
+      },
+      "bullseye_r40": 0.4591,
+      "bullseye_r40_ci95": [
+        0.3937,
+        0.5353
+      ],
+      "paired_delta_bullseye_vs_geo60_512": {
+        "delta": 0.0719,
+        "ci95_low": 0.0352,
+        "ci95_high": 0.106,
+        "significant": true
+      }
     }
   ]
 }

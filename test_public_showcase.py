@@ -172,6 +172,26 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         self.assertEqual(len(uniq), 70)
         self.assertTrue(np.all(cnts == 20), "Each of the 70 MPEG-7 classes must have exactly 20 instances")
 
+    def test_kimia_npz_integrity(self) -> None:
+        kimia_path = PUBLIC_ROOT / "data" / "kimia_geo60_v4.npz"
+        self.assertTrue(kimia_path.is_file(), f"Missing Kimia-99 zero-shot archive: {kimia_path}")
+        with np.load(kimia_path, allow_pickle=False) as z:
+            self.assertEqual(set(z.files), {"descriptors", "labels", "class_names", "filenames"})
+            descs = z["descriptors"]
+            labels = z["labels"]
+            class_names = z["class_names"]
+            filenames = z["filenames"]
+        self.assertEqual(descs.shape, (99, 512))
+        self.assertEqual(descs.dtype, np.uint8)
+        self.assertGreaterEqual(int(descs.min()), 0)
+        self.assertLessEqual(int(descs.max()), 239)
+        self.assertEqual(labels.shape, (99,))
+        self.assertEqual(len(class_names), 9)
+        self.assertEqual(len(filenames), 99)
+        uniq, cnts = np.unique(labels, return_counts=True)
+        self.assertEqual(len(uniq), 9)
+        self.assertTrue(np.all(cnts == 11), "Each of the 9 Kimia-99 classes must have exactly 11 instances")
+
     def test_z12_exact_closure_and_lut256_equivalence(self) -> None:
         # Cierre exacto de Tile(1,1) en Z[zeta_12]
         acc = bench.Z12Point(0, 0, 0, 0)
