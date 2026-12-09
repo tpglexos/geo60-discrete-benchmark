@@ -105,6 +105,51 @@ def cluster_bootstrap_ci95(
     return (round(float(max(0.0, lo)), 4), round(float(min(1.0, hi)), 4), k_clusters)
 
 
+def paired_cluster_bootstrap_delta_ci95(
+    hits_a: Sequence[float],
+    hits_b: Sequence[float],
+    cluster_ids: Sequence[int],
+    n_boot: int = 1000,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    """Paired cluster bootstrap for delta = acc(A) - acc(B) with 95% CI."""
+    n_q = len(hits_a)
+    if n_q == 0 or len(hits_b) != n_q:
+        return {"delta": 0.0, "ci95_low": 0.0, "ci95_high": 0.0, "significant": False}
+    buckets_a: Dict[int, List[float]] = {}
+    buckets_b: Dict[int, List[float]] = {}
+    for ha, hb, cid in zip(hits_a, hits_b, cluster_ids):
+        c = int(cid)
+        buckets_a.setdefault(c, []).append(float(ha))
+        buckets_b.setdefault(c, []).append(float(hb))
+    keys = sorted(buckets_a.keys())
+    k_clusters = len(keys)
+    ca = np.array([sum(buckets_a[k]) for k in keys], dtype=np.float64)
+    cb = np.array([sum(buckets_b[k]) for k in keys], dtype=np.float64)
+    cn = np.array([len(buckets_a[k]) for k in keys], dtype=np.float64)
+    delta_pt = float((ca.sum() - cb.sum()) / max(1.0, cn.sum()))
+    if k_clusters <= 1:
+        return {
+            "delta": round(delta_pt, 4),
+            "ci95_low": round(delta_pt, 4),
+            "ci95_high": round(delta_pt, 4),
+            "significant": False,
+        }
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, k_clusters, size=(int(n_boot), k_clusters))
+    boot_cnts = np.maximum(1.0, cn[idx].sum(axis=1))
+    boot_deltas = (ca[idx].sum(axis=1) - cb[idx].sum(axis=1)) / boot_cnts
+    lo, hi = np.percentile(boot_deltas, [2.5, 97.5])
+    lo_r, hi_r = round(float(lo), 4), round(float(hi), 4)
+    sig = bool(lo_r > 0.0 or hi_r < 0.0)
+    return {
+        "delta": round(delta_pt, 4),
+        "ci95_low": lo_r,
+        "ci95_high": hi_r,
+        "significant": sig,
+    }
+
+
 def compute_cohens_d(pos_scores: Sequence[float], neg_scores: Sequence[float]) -> float:
     pos = np.asarray(pos_scores, dtype=np.float64)
     neg = np.asarray(neg_scores, dtype=np.float64)
@@ -857,9 +902,15 @@ def _rotate_mask(mask: np.ndarray, deg: float) -> np.ndarray:
     return (rot > 127).astype(np.uint8) * 255
 
 
-def _hu_vec(mask: np.ndarray) -> np.ndarray:
+def _hu_vec(mask: np.ndarray, eps: float = 1e-10) -> np.ndarray:
+    """Stabilized log-Hu moments (56 B float64).
+
+    Clamps near-zero moments (|h_i| < eps) to 0.0 before applying
+    -sign(h_i) * log10(|h_i|), preventing +/-30 sign-flip artifacts on
+    C_n-symmetric shapes where higher-order moments vanish theoretically.
+    """
     hu = cv2.HuMoments(cv2.moments((mask > 0).astype(np.uint8) * 255)).reshape(7).astype(np.float64)
-    return -np.sign(hu) * np.log10(np.abs(hu) + 1e-30)
+    return np.where(np.abs(hu) < eps, 0.0, -np.sign(hu) * np.log10(np.maximum(np.abs(hu), eps)))
 
 
 def _dense_vec(mask: np.ndarray) -> np.ndarray:
@@ -1349,6 +1400,7 @@ def _evaluate_query_set(
     orb_bytes: int,
     n_cat: int,
     sub_tags: Optional[Sequence[str]] = None,
+    catalog_names: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
     methods = (
         "Geo60 (Z_240 u8, 1024 B)",
@@ -1366,11 +1418,15 @@ def _evaluate_query_set(
         for st in sub_tags:
             sub_acc[st] = {m: {"ranks": [], "cids": [], "pos": [], "neg": []} for m in methods}
 
+    g60_fail_by_arch: Dict[int, Dict[str, Any]] = {}
+    g60_total_by_arch: Dict[int, int] = {}
+
     for qi, item in enumerate(qlist):
         gt_id = int(item["gt_id"])
         qm = item["mask"]
         hn_id = item["hn_id"]
         tag = str(item.get("tag", ""))
+        g60_total_by_arch[gt_id] = g60_total_by_arch.get(gt_id, 0) + 1
 
         s_g60 = _z240_geo60_norm_scores(cat_geo60, geo60_q_sigs[qi])
         s_fmc = (cat_fourier_mc @ _fourier_multicontour_vec(qm)).astype(np.float64)
@@ -1388,6 +1444,18 @@ def _evaluate_query_set(
             rank = 1 + higher + max(0, ties)
             neg_vals = [float(sc[hn_id])] if hn_id is not None else [float(sc[cid]) for cid in range(n_cat) if cid != gt_id]
 
+            if m_name == methods[0] and rank > 1:
+                best_other = int(np.argmax(sc))
+                if best_other == gt_id:
+                    # Tied with gt_id: find the highest-scoring non-gt competitor
+                    masked = sc.copy()
+                    masked[gt_id] = -1e9
+                    best_other = int(np.argmax(masked))
+                rec = g60_fail_by_arch.setdefault(gt_id, {"fn_count": 0, "confused_counts": {}})
+                rec["fn_count"] += 1
+                cname = catalog_names[best_other] if (catalog_names and best_other < len(catalog_names)) else str(best_other)
+                rec["confused_counts"][cname] = rec["confused_counts"].get(cname, 0) + 1
+
             acc[m_name]["ranks"].append(float(rank))
             acc[m_name]["cids"].append(gt_id)
             acc[m_name]["pos"].append(pv)
@@ -1398,9 +1466,30 @@ def _evaluate_query_set(
                 sub_acc[tag][m_name]["pos"].append(pv)
                 sub_acc[tag][m_name]["neg"].extend(neg_vals)
 
+    g60_hits = [1.0 if r == 1.0 else 0.0 for r in acc[methods[0]]["ranks"]]
+    cids_all = acc[methods[0]]["cids"]
+    paired_vs_g60: Dict[str, Any] = {}
+    for m in methods[1:]:
+        m_hits = [1.0 if r == 1.0 else 0.0 for r in acc[m]["ranks"]]
+        paired_vs_g60[m] = paired_cluster_bootstrap_delta_ci95(g60_hits, m_hits, cids_all, n_boot=1000, seed=42)
+
+    failure_analysis: List[Dict[str, Any]] = []
+    for aid, rec in sorted(g60_fail_by_arch.items(), key=lambda kv: (-kv[1]["fn_count"], kv[0])):
+        aname = catalog_names[aid] if (catalog_names and aid < len(catalog_names)) else str(aid)
+        top_conf = sorted(rec["confused_counts"].items(), key=lambda kv: (-kv[1], kv[0]))
+        failure_analysis.append({
+            "archetype_id": aid,
+            "archetype": aname,
+            "fn_count": rec["fn_count"],
+            "total_queries": g60_total_by_arch.get(aid, 0),
+            "confused_with": [{"archetype": k, "count": v} for k, v in top_conf],
+        })
+
     out: Dict[str, Any] = {
         "query_count": len(qlist),
         "methods": {m: _summarize_retrieval(acc[m]["ranks"], acc[m]["cids"], acc[m]["pos"], acc[m]["neg"]) for m in methods},
+        "paired_delta_geo60_minus_baseline": paired_vs_g60,
+        "geo60_failure_analysis": failure_analysis,
     }
     if sub_tags:
         out["sub_regimes"] = {
@@ -1466,6 +1555,7 @@ def run_test_3_public_baselines(
             orb_bytes,
             n_cat,
             sub_tags=sub_tags,
+            catalog_names=[a["name"] for a in archs_list],
         )
 
     return {
@@ -1606,6 +1696,7 @@ def run_test_4_off_grid_angular_stress(
         bf,
         orb_bytes,
         n_cat,
+        catalog_names=[a["name"] for a in archs_list],
     )
 
     # Sonda en vivo de cambio topológico por cierre morfológico de huecos (calculada desde .npz)
@@ -1651,6 +1742,8 @@ def run_test_4_off_grid_angular_stress(
         "raster_phase_checks": phase_checks,
         "combined_stress_query_count": combined_eval["query_count"],
         "combined_stress_methods": combined_eval["methods"],
+        "combined_stress_paired_delta": combined_eval["paired_delta_geo60_minus_baseline"],
+        "combined_stress_failure_analysis": combined_eval["geo60_failure_analysis"],
         "morphological_hole_closure_probe": morph_summary,
     }
 
@@ -1831,6 +1924,7 @@ def run_test_5_heldout_organic(
         orb_bytes,
         n_cat,
         sub_tags=("organic_spline", "notched_asym", "multi_hole_plate"),
+        catalog_names=[a["name"] for a in archs],
     )
     return {
         "seed": int(seed),
@@ -1839,6 +1933,8 @@ def run_test_5_heldout_organic(
         "ci_method": "cluster_bootstrap_1000",
         "signatures_source": "data/geo60_heldout_signatures.npz",
         "methods": ev["methods"],
+        "paired_delta_geo60_minus_baseline": ev["paired_delta_geo60_minus_baseline"],
+        "geo60_failure_analysis": ev["geo60_failure_analysis"],
         "sub_regimes": ev["sub_regimes"],
     }
 
@@ -1866,35 +1962,45 @@ def run_test_6_dual_plane_tiered(
         cat_p0 = cat_1024[:, :512]
         cat_p1 = cat_1024[:, 512:]
         n_q = len(qlist)
-        k = min(top_k, cat_1024.shape[0])
-        h_flat = h_p0_r1 = h_p0_rk = h_tiered = 0
+        n_cat = cat_1024.shape[0]
+        k = min(top_k, n_cat)
+        h_flat = h_tiered = 0
+        h_p0_at = {1: 0, 2: 0, 4: 0, 8: 0, 16: 0}
         for i, q in enumerate(qlist):
             gt = int(q["gt_id"])
             qs = q_sigs[i]
             if int(np.argmin(_z240_circ_l1_dist(cat_1024, qs))) == gt:
                 h_flat += 1
             d0 = _z240_circ_l1_dist(cat_p0, qs[:512])
-            cand = np.argpartition(d0, k - 1)[:k]
-            cand = cand[np.argsort(d0[cand])]
-            if int(cand[0]) == gt:
-                h_p0_r1 += 1
-            if gt in cand:
-                h_p0_rk += 1
+            order = np.argsort(d0, kind="mergesort")
+            for kv in (1, 2, 4, 8, 16):
+                if gt in order[: min(kv, n_cat)]:
+                    h_p0_at[kv] += 1
+            cand = order[:k]
             d1 = _z240_circ_l1_dist(cat_p1[cand], qs[512:])
             best_local = int(np.argmin(d0[cand] + d1))
             if int(cand[best_local]) == gt:
                 h_tiered += 1
         return {
             "queries": n_q,
+            "catalog_size": n_cat,
             "flat_1024_r1": round(h_flat / max(1, n_q), 4),
-            "plane0_512_r1": round(h_p0_r1 / max(1, n_q), 4),
-            "plane0_512_r16": round(h_p0_rk / max(1, n_q), 4),
+            "plane0_512_r1": round(h_p0_at[1] / max(1, n_q), 4),
+            "plane0_512_r2": round(h_p0_at[2] / max(1, n_q), 4),
+            "plane0_512_r4": round(h_p0_at[4] / max(1, n_q), 4),
+            "plane0_512_r8": round(h_p0_at[8] / max(1, n_q), 4),
+            "plane0_512_r16": round(h_p0_at[16] / max(1, n_q), 4),
             "tiered_k16_r1": round(h_tiered / max(1, n_q), 4),
         }
 
     cat_eval = npz_data["catalog_sigs"]
     return {
         "top_k": 16,
+        "methodological_note": (
+            "On 36 base archetypes (or 24 held-out shapes), K=16 covers 44.4% (66.7%) of the catalog "
+            "and serves as a funnel sanity check, NOT a recall guarantee at N=50,000 distinct classes. "
+            "Plane 0 Recall@1/2/4/8/16 are reported to expose actual coarse-ranking sharpness."
+        ),
         "regimes": {
             "scale_extreme": _eval_tiered(cat_eval, npz_data["scale_extreme_sigs"], datasets["scale_extreme"]),
             "rot_arbitrary": _eval_tiered(cat_eval, npz_data["rot_arbitrary_sigs"], datasets["rot_arbitrary"]),
@@ -1981,6 +2087,16 @@ def _print_summary(res: Dict[str, Any]) -> None:
                 f"    * {m_name:37s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
                 f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
             )
+        if "paired_delta_geo60_minus_baseline" in reg:
+            print("    -- Paired Cluster Bootstrap Delta (Geo60 - Baseline, 95% CI):")
+            for m_name, pd in reg["paired_delta_geo60_minus_baseline"].items():
+                tag_sig = "SIG" if pd["significant"] else "TIE (CI crosses 0)"
+                print(f"       vs {m_name:37s}: delta={pd['delta']:+.4f} [{pd['ci95_low']:+.4f}, {pd['ci95_high']:+.4f}]  {tag_sig}")
+        if "geo60_failure_analysis" in reg and reg["geo60_failure_analysis"]:
+            print("    -- Geo60 Per-Archetype Failure Analysis:")
+            for fa in reg["geo60_failure_analysis"]:
+                conf_str = ", ".join(f"{c['archetype']}({c['count']})" for c in fa["confused_with"])
+                print(f"       {fa['archetype']:22s}: FN={fa['fn_count']}/{fa['total_queries']}  confused_with=[{conf_str}]")
         if "sub_regimes" in reg:
             for skey, sreg in reg["sub_regimes"].items():
                 print(f"    -- Sub-régimen: {skey} (Q={sreg['query_count']})")
@@ -2010,6 +2126,16 @@ def _print_summary(res: Dict[str, Any]) -> None:
             f"    * {m_name:37s}: R@1={st['recall_at_1']:.4f} [{st['ci95_low']:.4f}, {st['ci95_high']:.4f}]  "
             f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
         )
+    if "combined_stress_paired_delta" in t4:
+        print("    -- Paired Cluster Bootstrap Delta (Geo60 - Baseline, 95% CI):")
+        for m_name, pd in t4["combined_stress_paired_delta"].items():
+            tag_sig = "SIG" if pd["significant"] else "TIE (CI crosses 0)"
+            print(f"       vs {m_name:37s}: delta={pd['delta']:+.4f} [{pd['ci95_low']:+.4f}, {pd['ci95_high']:+.4f}]  {tag_sig}")
+    if "combined_stress_failure_analysis" in t4 and t4["combined_stress_failure_analysis"]:
+        print("    -- Geo60 Per-Archetype Failure Analysis (off_grid_stress):")
+        for fa in t4["combined_stress_failure_analysis"]:
+            conf_str = ", ".join(f"{c['archetype']}({c['count']})" for c in fa["confused_with"])
+            print(f"       {fa['archetype']:22s}: FN={fa['fn_count']}/{fa['total_queries']}  confused_with=[{conf_str}]")
     print("  Sonda de fallo topológico (cierre morfológico de huecos, Geo60 EN VIVO desde .npz):")
     for row in t4["morphological_hole_closure_probe"]:
         print(
@@ -2026,13 +2152,22 @@ def _print_summary(res: Dict[str, Any]) -> None:
             f"MRR={st['mrr']:.4f}  AUC={st['roc_auc']:.4f}  d={st['cohens_d']:+.2f}"
         )
 
+    if "paired_delta_geo60_minus_baseline" in t5:
+        print("    -- Paired Cluster Bootstrap Delta (Geo60 - Baseline, 95% CI):")
+        for m_name, pd in t5["paired_delta_geo60_minus_baseline"].items():
+            tag_sig = "SIG" if pd["significant"] else "TIE (CI crosses 0)"
+            print(f"       vs {m_name:37s}: delta={pd['delta']:+.4f} [{pd['ci95_low']:+.4f}, {pd['ci95_high']:+.4f}]  {tag_sig}")
+
     if "test_6_dual_plane_tiered" in res:
         t6 = res["test_6_dual_plane_tiered"]
         print(f"\n[Test 6] Dual-Plane Balanced LOD (Plane 0 512 B + Plane 1 512 B, Tiered K={t6['top_k']}, D0 + D1) vs. Flat 1024 B:")
+        print(f"  Note: {t6.get('methodological_note', '')}")
         for rkey, st in t6["regimes"].items():
             print(
-                f"    * {rkey:18s} (Q={st['queries']:3d}): Plane0 R@16={st['plane0_512_r16']:.4f} | "
-                f"Plane0 R@1={st['plane0_512_r1']:.4f} | Tiered K=16 R@1={st['tiered_k16_r1']:.4f} | Flat 1024 R@1={st['flat_1024_r1']:.4f}"
+                f"    * {rkey:18s} (N={st['catalog_size']:2d}, Q={st['queries']:3d}): "
+                f"P0 R@1={st['plane0_512_r1']:.4f} R@2={st['plane0_512_r2']:.4f} R@4={st['plane0_512_r4']:.4f} "
+                f"R@8={st['plane0_512_r8']:.4f} R@16={st['plane0_512_r16']:.4f} | "
+                f"Tiered K=16 R@1={st['tiered_k16_r1']:.4f} | Flat 1024 R@1={st['flat_1024_r1']:.4f}"
             )
 
 

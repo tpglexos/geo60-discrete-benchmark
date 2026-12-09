@@ -1,50 +1,51 @@
-# Geo60 v3.0.0 — Deterministic Dual-Plane `Z_240` Geometric Matching at 1,125 QPS on 1 CPU Thread
+# Geo60 v3.0.1 — Deterministic Dual-Plane `Z_240` Geometric Matching (Audited CPU Benchmark)
 
 [![DOI](https://zenodo.org/badge/github/1485864885.svg)](https://doi.org/10.5281/zenodo.24899324)
 
 **Author:** Tomás Perez Gorojovsky  
-**Release:** `v3.0.0` (Dual-Plane Balanced LOD `512 B + 512 B`, L3-Resident Tiered `K=16` Search)  
+**Release:** `v3.0.1` (Methodological Audit · Apples-to-Apples Tiered `K=16` & DRAM-Bound `N=200k` · Stabilized Hu Baseline · Paired Cluster Bootstrap)  
 **License:** [MIT](LICENSE) (public verification suite, baselines, C/AVX2 & ARM NEON benchmark, SVG charts, and offline HTML5 demo) · **Proprietary encoder:** see [NOTICE.md](NOTICE.md)  
 **Requirements:** Python 3.10+ · `numpy` · `opencv-python-headless` · GCC/Clang (optional, for `avx2_bandwidth_bench.c`) · **CPU-Only (Zero GPU)**
 
 ---
 
-## What Problem This Solves (First 15 Seconds)
+## Scope of Verification & What Problem This Solves
 
-If you need **rotation- and scale-invariant 2D geometric search on a CPU without a GPU**, standard pipelines force an ugly trade-off:
-- **`float32` embeddings** consume `4 KB+` per shape and burn **4×–8× more memory bandwidth** (`195.3 MiB` for 50,000 shapes — spilling past L3 cache into DRAM).
-- **Single-contour 2D Fourier descriptors** are blind to internal perforations (`disk` vs. 1/2/3-hole plates collapse to `0.0000` Recall@1).
-- **PCA-aligned grids** break on $C_n$-symmetric shapes ($\lambda_1 \approx \lambda_2$).
+> **Black-box verification scope:** This public repository audits the **discrete $\mathbb{Z}_{240}$ circular L1 metric**, the **Dual-Plane Balanced LOD (`512 B + 512 B`) funnel**, and **bit-exact (`err = 0`) SIMD/JS parity** live over pre-encoded opaque `.npz` descriptors. The proprietary shape encoder remains outside this repository (see [NOTICE.md](NOTICE.md)).
 
-**Geo60 v3.0.0** solves this by packing each shape into an opaque, deterministic **1 KB (`1024 B uint8`)** signature in **$\mathbb{Z}_{240}$** (`[0..239]`, `1.5°` per bin, `240 = lcm(12, 16, 30, 60)`), partitioned into two cache-aligned **Dual-Plane Balanced LOD** halves:
-- **Plane 0 (`512 B`, bytes `0..511`):** Coarse macro-structure for ultra-fast Stage-1 filtering (`24.41 MiB` for `50,000` shapes — **fits entirely inside a 32 MiB L3 cache**).
-- **Plane 1 (`512 B`, bytes `512..1023`):** Base-240 differential residual evaluated only on the **Top-$K$ (`K = 16`, `8 KiB`)** candidates via exact additive refinement ($D_{\text{total}} = D_0 + D_1$).
+When doing **rotation- and scale-invariant 2D geometric search on CPU-only hardware**, standard approaches expose clear engineering trade-offs:
+- **`float32` embeddings (`4 KB/shape`)** stream **4× more memory** from L3/DRAM (`195.3 MiB` at `N = 50,000`; `781.3 MiB` at `N = 200,000`).
+- **Dense unaligned `int8`/`f32` grids** score **`1.0000`** on pure scale (`scale_extreme`) because they preserve exact orientation, but collapse to **`0.1333–0.2472`** under arbitrary rotation.
+- **Single-contour 2D Fourier descriptors (`256 B f32`)** are blind to internal perforations (`0.0000` on `hole_topology`).
+- **Stabilized Hu Moments (`56 B f64`)** are compact and strong on clean binary masks (`0.9250–1.0000`), but require `float64` moments/logs and collapse to **`0.0833` (`3/36`)** under `20%` border occlusion.
 
-Matched via **exact branchless circular L1 distance with zero `float32` and zero integer division (`DIV`)**:
+**Geo60 (`v3.0.1`)** packs each shape into an opaque, deterministic **1 KB (`1024 B uint8`)** signature in **$\mathbb{Z}_{240}$** (`[0..239]`, `1.5°` per bin, `240 = lcm(12, 16, 30, 60)`), split into two cache-aligned **Dual-Plane Balanced LOD** halves:
+- **Plane 0 (`512 B`, bytes `0..511`):** Coarse macro-structure for Stage-1 filtering.
+- **Plane 1 (`512 B`, bytes `512..1023`):** Base-240 differential residual evaluated only on Top-$K$ (`K = 16`, `8 KiB`) candidates via exact additive refinement ($D_{\text{total}} = D_0 + D_1$).
 
-- **1,125 QPS on 1 CPU thread (`0.889 ms` p50 / `17.8 ns/cmp` across 50,000 shapes = `24.42 MiB` active working set)**, sustaining **`26.83 GiB/s` (`28.81 GB/s`)** effective throughput in AVX2 — **`2.91×` faster than Flat `1024 B` (`2.583 ms`), `2.18×` faster than `AVX2 int8` dot product (`1.934 ms`), and `7.68×` faster than `AVX2 float32` (`6.831 ms`)**.
-- **Built for Edge, Embedded, IoT, and GPU-less SoCs (x86 AVX2 / ARM NEON / Cortex-A / Cortex-M / RISC-V / WASM):** L1d (`32 KiB`) holds the `1 KB` query and `256 B` scalar LUT, while the 4-instruction branchless `uint8` kernel produces **bit-exact (`err = 0`)** results across `x86_64`, `ARM64` (`vabdq_u8`/`vminq_u8`/`vpaddlq_u8`), Python, and browser JS/WASM.
-- **Audited Live on Real Pre-Encoded `.npz` Vectors (`v3.0.0`):** Beats `Fourier Multi-Contour + Holes (512 B f32)` on **Extreme Scale (`0.9444` vs `0.9194`)**, **Hard Negatives (`0.8750` vs `0.8694`, `AUC 1.0000`)**, **Hole Topology (`0.8333` vs `0.8222`)**, and **Unseen Held-Out Organic (`1.0000` vs `0.9833`)**, while **tying `0.9444`** on both **Arbitrary Rotation** and **Off-Grid Stress** with zero `float32` or FFTs on the matching path.
-- **Zero-Loss Tiered Retrieval (`Test 6`):** **`Plane 0 Recall@16 = 1.0000`** across all 5 evaluation regimes, matching Flat `1024 B` Top-1 retrieval with **`0.0000`** degradation.
+Matched via **branchless circular L1 distance with zero `float32`/`float64` and zero integer division (`DIV`)**:
+- **Hardware trade-offs (explicitly separated):**
+  - **Desktop / Server x86 (AVX2):** Performance gains come from **memory footprint and bandwidth**, not magic instructions. At equal **Tiered `K=16`** architecture, `Z_240` (`512+512 B`) runs within `8%–13%` of `AVX2 int8` dot product (`0.87×` at `N = 50,000` L3-resident: `1.063 ms / 941 QPS` vs. `0.927 ms / 1,078 QPS`; `0.92×` at `N = 200,000` DRAM-bound: `5.414 ms` vs. `5.002 ms`) and **`2.99×–3.24×` faster than `AVX2 float32` Tiered `K=16`** (`3.446 ms` at `50k`; `16.162 ms` at `200k`) by streaming **4× fewer bytes**.
+  - **Embedded / IoT / Microcontrollers (Cortex-M, RISC-V, Cortex-A NEON, WASM):** The value is **not** a 32 MiB L3 cache — it is **minimal SRAM/Flash footprint**, **pure integer `uint8` arithmetic with zero FPU / zero `DIV`**, and **bit-exact (`err = 0`) cross-platform determinism** across `x86_64`, `ARM64`, and browser JS.
 
 ---
 
 ## Live Zero-Dependency Browser Demo & Technical Writeup
 
 - **Interactive Demo (offline HTML5 Canvas + pure JS, zero CDN, Live Dual-Plane `512 B + 512 B` Inspector):** [https://tpglexos.github.io/geo60-discrete-benchmark/](https://tpglexos.github.io/geo60-discrete-benchmark/) ([index.html](index.html), byte-for-byte mirror of [demo.html](demo.html)).
-- **Engineering Writeup (`r/simd` / Systems Deep Dive):** [WRITEUP.md](WRITEUP.md) — covers the journey from 60 FPS terminal Braille grids to `Z_240` integer arithmetic, L3-resident Dual-Plane Balanced LOD, and branchless AVX2/NEON kernels.
+- **Engineering Writeup (`r/simd` / Systems Deep Dive):** [WRITEUP.md](WRITEUP.md) — covers the journey from 60 FPS terminal Braille grids to `Z_240` integer arithmetic, Dual-Plane Balanced LOD, and branchless AVX2/NEON kernels.
 
 ---
 
 ## 1-Command Reproduction
 
 ```bash
-# 1. Full live Python benchmark suite (Tests 1–6: 36 archetypes + 24 held-out shapes + Dual-Plane K=16 audit)
+# 1. Full live Python benchmark suite (Tests 1–6: paired cluster bootstrap, failure analysis, Recall@1/2/4/8/16)
 pip install -r requirements.txt
 python3 run_reproducible_bench.py
 
-# 2. Standalone C/AVX2 & ARM NEON bandwidth benchmark (Tiered K=16 512+512 vs. Flat 1024 vs. int8 dot vs. float32 dot)
-gcc -O3 -march=native -mavx2 avx2_bandwidth_bench.c -o /tmp/avx2_bandwidth_bench -lm
+# 2. Standalone C/AVX2 & ARM NEON apples-to-apples benchmark (Flat + Tiered K=16 at N=50k L3 & N=200k DRAM)
+gcc -O3 -march=native -mavx2 -Wall -Wextra avx2_bandwidth_bench.c -o /tmp/avx2_bandwidth_bench -lm
 /tmp/avx2_bandwidth_bench
 
 # 3. Isolated anti-leak & visual demo test suite
@@ -53,29 +54,7 @@ python3 -m unittest test_public_showcase.py test_visual_demo.py -v
 
 ---
 
-## Black-Box Evaluation & Dual-Plane Architecture
-
-```text
-  [ Base Catalog (36 archetypes, 1,460Q) + Unseen Held-Out Set (24 shapes, 120Q) ]
-                                    │
-                  ┌─────────────────┴───────────────────┐
-                  ▼                                     ▼
-   [ Opaque Geo60 v3 Sigs (1024 B u8) ]    [ 7 Live Public CPU Baselines ]
-   data/geo60_eval_signatures.npz           • Fourier Multi-Contour + Holes (512 B f32)
-   data/geo60_heldout_signatures.npz        • Fourier 2D Contour (256 B f32)
-     ├─ Plane 0 (512 B): Coarse L3 Scan     • PCA-32×32 (4096 B f32)
-     └─ Plane 1 (512 B): Top-K=16 Refine    • Dense 32×32 int8 (1024 B) & f32 (4096 B)
-                  │                         • ORB + BFMatcher · Hu Moments (56 B)
-                  ▼
-   Public Z_240 Circular L1 Distance (D_total = D0 + D1)
-   (computed LIVE · Cluster Bootstrap 95% · Bit-exact err = 0)
-```
-
-The proprietary encoder remains outside this repository (see [NOTICE.md](NOTICE.md)). All public metrics — including Geo60 v3 — are computed **live** from the `.npz` files with zero hardcoded tables in [run_reproducible_bench.py](run_reproducible_bench.py).
-
----
-
-## Audited Live Results (`v3.0.0` `.npz` · AMD Ryzen 7 5700X · 1 CPU Thread · Cluster Bootstrap 1,000 Resamples)
+## Audited Live Accuracy (`v3.0.1` · Paired Cluster Bootstrap 95% CIs · 1,000 Resamples)
 
 ![Cache Wall](assets/cache_wall_n3_n6.svg)
 
@@ -83,94 +62,123 @@ The proprietary encoder remains outside this repository (see [NOTICE.md](NOTICE.
 
 ![Invariance Comparison](assets/invariance_comparison.svg)
 
-### 1. Base Catalog (`36` archetypes · `360` queries/regime · 95% Cluster Block Bootstrap CIs)
+### 1. Base Catalog (`36` archetypes · `360` queries/regime)
 
-| Regime (`Q = 360`) | Method | Bytes | Recall@1 | 95% CI (36-Cluster Bootstrap) | MRR | ROC-AUC | Cohen's $d$ |
-|---|---|---:|---:|---|---:|---:|---:|
-| **Scale Extreme** (`0.25x..4.0x`) | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | **1.0000** | `[1.0000, 1.0000]` | **1.0000** | **0.9999** | +2.09 |
-| | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.9444** | `[0.8611, 1.0000]` | **0.9722** | **0.9973** | **+3.04** |
-| | Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.9194 | `[0.8306, 0.9861]` | 0.9583 | 0.9961 | +1.17 |
-| | PCA-32×32 (`f32`) | 4096 B | 0.7611 | `[0.6806, 0.8362]` | 0.7964 | 0.9006 | +1.67 |
-| | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.6111, 0.8889]` | 0.8264 | 0.9842 | +1.03 |
-| **Arbitrary Rotation** | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.9444** | `[0.8611, 1.0000]` | **0.9722** | **0.9978** | **+3.03** |
-| | Fourier Multi-Contour + Holes (`f32`) | 512 B | **0.9444** | `[0.8611, 1.0000]` | **0.9722** | **0.9987** | +1.17 |
-| | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.6111, 0.8889]` | 0.8264 | 0.9868 | +1.04 |
-| | PCA-32×32 (`f32`) | 4096 B | 0.6667 | `[0.5528, 0.7750]` | 0.7215 | 0.8814 | +1.54 |
-| | ORB + BFMatcher | 2927 B | 0.4278 | `[0.2944, 0.5639]` | 0.5844 | 0.8893 | +2.42 |
-| | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.2472 | `[0.1667, 0.3445]` | 0.3525 | 0.6799 | +0.67 |
-| | Hu Moments (`f64`) | 56 B | 0.2278 | `[0.1277, 0.3334]` | 0.3075 | 0.6151 | +2.25 |
-| **Hard Negatives** (global) | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.8750** | `[0.6772, 1.0000]` | **0.9375** | **1.0000** | **+6.12** |
-| | Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.8694 | `[0.6688, 1.0000]` | 0.9338 | **1.0000** | +2.68 |
-| | PCA-32×32 (`f32`) | 4096 B | 0.6972 | `[0.5123, 0.8321]` | 0.7393 | 0.7888 | +0.90 |
-| | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.5306 | `[0.3800, 0.6846]` | 0.6104 | 0.7607 | +0.80 |
-| | Fourier 2D Contour (`f32`) | 256 B | 0.4583 | `[0.2500, 0.7500]` | 0.6146 | 0.6973 | +1.24 |
-| **Test 4: Off-Grid Stress** | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.9444** | `[0.8611, 1.0000]` | **0.9722** | **0.9978** | **+3.02** |
-| (`17°/23°/72°`, scale, shift, alias) | Fourier Multi-Contour + Holes (`f32`) | 512 B | **0.9444** | `[0.8611, 1.0000]` | **0.9722** | **0.9985** | +1.17 |
-| | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.6111, 0.8889]` | 0.8264 | 0.9857 | +1.04 |
-| | PCA-32×32 (`f32`) | 4096 B | 0.6778 | `[0.5667, 0.7862]` | 0.7302 | 0.8778 | +1.52 |
-| | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.2361 | `[0.1500, 0.3389]` | 0.3337 | 0.6792 | +0.68 |
+> **Methodological Notes on Baselines:**
+> - **Stabilized Hu Moments (`56 B f64`):** Clamps near-zero moments (`|h_i| < 1e-10 → 0.0`) before applying $-\operatorname{sign}(h_i)\log_{10}|h_i|$, preventing `±30` sign-flip artifacts on $C_n$-symmetric shapes. On clean `256×256` masks it is a strong baseline (`0.9250–1.0000`), though it requires `float64` and collapses to **`0.0833` (`3/36`)** under `20%` border occlusion.
+> - **Dense 32×32 (`int8` / `f32`):** Scores **`1.0000`** on `scale_extreme` because queries are unrotated (`0°`), but drops to `0.1333–0.2472` whenever shapes rotate (`rot_arbitrary`, `off_grid_stress`, `held_out_organic` which rotates by `19°..283°`; at `0°` on `held_out_organic`, Dense scores `1.0000`).
 
-- **Hard-Negative Sub-Regimes:**
-  - `star_vs_polygon` (`Q=180`): exact tie at **`0.9167 [0.7500, 1.0000]`** (`AUC 1.0000`) across **Geo60 v3 (`d = +6.76`)**, `Fourier Multi-Contour` (`d = +4.74`), and `Fourier 2D` (`d = +3.72`).
-  - `hole_topology` (`Q=180`): **Geo60 v3 reaches `0.8333 [0.5000, 1.0000]` (`AUC 1.0000`, `d = +5.97`)** vs. `Fourier Multi-Contour (512 B)` **`0.8222 [0.5000, 1.0000]` (`AUC 1.0000`, `d = +4.59`)**, while single-contour `Fourier 2D` collapses to `0.0000`.
+| Regime (`Q = 360`) | Method | Bytes | Recall@1 | 95% CI (Cluster Boot) | Paired $\Delta$ vs. Geo60 (95% CI) | MRR | AUC | $d$ |
+|---|---|---:|---:|---|---|---:|---:|---:|
+| **Scale Extreme** | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | **1.0000** | `[1.0000, 1.0000]` | `-0.0556 [-0.1389, +0.0000]` (TIE) | 1.0000 | 0.9999 | +2.09 |
+| (`0.25x..4.0x`, `0°`) | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.9444** | `[0.8611, 1.0000]` | *reference* | **0.9722** | **0.9973** | **+3.04** |
+| | Hu Moments (stabilized `f64`) | 56 B | 0.9250 | `[0.8778, 0.9667]` | `+0.0194 [-0.0444, +0.0694]` (TIE) | 0.9503 | 0.9637 | +1.60 |
+| | Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.9194 | `[0.8306, 0.9861]` | `+0.0250 [+0.0000, +0.0612]` (TIE) | 0.9583 | 0.9961 | +1.17 |
+| | PCA-32×32 (`f32`) | 4096 B | 0.7611 | `[0.6806, 0.8362]` | **`+0.1833 [+0.0833, +0.2861]` (SIG)** | 0.7964 | 0.9006 | +1.67 |
+| | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.6111, 0.8889]` | **`+0.1944 [+0.0556, +0.3611]` (SIG)** | 0.8264 | 0.9842 | +1.03 |
+| **Arbitrary Rotation** | Hu Moments (stabilized `f64`) | 56 B | **0.9833** | `[0.9556, 1.0000]` | `-0.0389 [-0.1000, +0.0000]` (TIE) | 0.9917 | 0.9972 | +1.64 |
+| | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.9444** | `[0.8611, 1.0000]` | *reference* | **0.9722** | **0.9978** | **+3.03** |
+| | Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.9444 | `[0.8611, 1.0000]` | `+0.0000 [+0.0000, +0.0000]` (TIE) | 0.9722 | 0.9987 | +1.17 |
+| | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.6111, 0.8889]` | **`+0.1944 [+0.0556, +0.3611]` (SIG)** | 0.8264 | 0.9868 | +1.04 |
+| | PCA-32×32 (`f32`) | 4096 B | 0.6667 | `[0.5528, 0.7750]` | **`+0.2778 [+0.1694, +0.3944]` (SIG)** | 0.7215 | 0.8814 | +1.54 |
+| | ORB + BFMatcher | 2927 B | 0.4278 | `[0.2944, 0.5639]` | **`+0.5167 [+0.3806, +0.6528]` (SIG)** | 0.5844 | 0.8893 | +2.42 |
+| | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.2472 | `[0.1667, 0.3445]` | **`+0.6972 [+0.5722, +0.8001]` (SIG)** | 0.3525 | 0.6799 | +0.67 |
+| **Hard Negatives** | Hu Moments (stabilized `f64`) | 56 B | **0.9306** | `[0.8197, 1.0000]` | `-0.0556 [-0.1494, +0.0000]` (TIE) | 0.9653 | 1.0000 | +1.34 |
+| (stars + holes) | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.8750** | `[0.6772, 1.0000]` | *reference* | **0.9375** | **1.0000** | **+6.12** |
+| | Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.8694 | `[0.6688, 1.0000]` | `+0.0056 [+0.0000, +0.0174]` (TIE) | 0.9338 | 1.0000 | +2.68 |
+| | PCA-32×32 (`f32`) | 4096 B | 0.6972 | `[0.5123, 0.8321]` | **`+0.1778 [+0.0393, +0.3509]` (SIG)** | 0.7393 | 0.7888 | +0.90 |
+| | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.5306 | `[0.3800, 0.6846]` | **`+0.3444 [+0.1586, +0.5398]` (SIG)** | 0.6104 | 0.7607 | +0.80 |
+| | Fourier 2D Contour (`f32`) | 256 B | 0.4583 | `[0.2500, 0.7500]` | **`+0.4167 [+0.0951, +0.6667]` (SIG)** | 0.6146 | 0.6973 | +1.24 |
+| **Test 4: Off-Grid** | Hu Moments (stabilized `f64`) | 56 B | **0.9722** | `[0.9222, 1.0000]` | `-0.0278 [-0.0750, +0.0000]` (TIE) | 0.9861 | 0.9970 | +1.64 |
+| (`17°/23°/72°`, | **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **0.9444** | `[0.8611, 1.0000]` | *reference* | **0.9722** | **0.9978** | **+3.02** |
+| scale, shift, alias) | Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.9444 | `[0.8611, 1.0000]` | `+0.0000 [+0.0000, +0.0000]` (TIE) | 0.9722 | 0.9985 | +1.17 |
+| | Fourier 2D Contour (`f32`) | 256 B | 0.7500 | `[0.6111, 0.8889]` | **`+0.1944 [+0.0556, +0.3611]` (SIG)** | 0.8264 | 0.9857 | +1.04 |
+| | PCA-32×32 (`f32`) | 4096 B | 0.6778 | `[0.5667, 0.7862]` | **`+0.2667 [+0.1639, +0.3750]` (SIG)** | 0.7302 | 0.8778 | +1.52 |
+| | Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.2361 | `[0.1500, 0.3389]` | **`+0.7083 [+0.5833, +0.8111]` (SIG)** | 0.3337 | 0.6792 | +0.68 |
 
-### 2. Test 5 — Out-of-Sample Held-Out Set (`held_out_organic`, `seed=1337`, `24` unseen shapes, `Q = 120`)
+**Statistical interpretation:** Across all 5 regimes, Geo60 v3 is **statistically comparable** (overlapping 95% CIs / paired $\Delta$ CI crossing `0`) to both `Fourier Multi-Contour + Holes (512 B f32)` and stabilized `Hu Moments (56 B f64)`, while delivering **statistically significant gains** (`SIG`, paired 95% CI strictly above `0`) over `Fourier 2D Contour`, `PCA-32×32`, `ORB + BFMatcher`, and rotated `Dense 32×32`.
 
-| Method (`held_out_organic`, `Q = 120`) | Bytes | Recall@1 | 95% CI (24-Cluster Bootstrap) | MRR | ROC-AUC | Cohen's $d$ |
-|---|---:|---:|---|---:|---:|---:|
-| **Geo60 v3 (`Z_240 u8`, live held-out `.npz`)** | **512+512 B** | **1.0000** | **`[1.0000, 1.0000]`** | **1.0000** | **1.0000** | **+2.23** |
-| PCA-32×32 (`f32`, 4× RAM) | 4096 B | 1.0000 | `[1.0000, 1.0000]` | 1.0000 | 1.0000 | +3.34 |
-| Fourier 2D Contour (`f32`) | 256 B | 1.0000 | `[1.0000, 1.0000]` | 1.0000 | 0.9997 | +1.40 |
-| Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.9833 | `[0.9583, 1.0000]` | 0.9917 | 0.9924 | +1.06 |
-| Hu Moments (`f64`) | 56 B | 0.9667 | `[0.9083, 1.0000]` | 0.9723 | 0.9891 | +7.14 |
-| ORB + BFMatcher | 5825 B | 0.5583 | `[0.4167, 0.6917]` | 0.7104 | 0.9435 | +1.95 |
-| Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.1333 | `[0.0667, 0.1917]` | 0.2590 | 0.6051 | +0.36 |
+### 2. Per-Archetype Failure Analysis (`0.9444 = 34/36` Ceiling)
 
-### 3. Test 6 — Dual-Plane Balanced LOD Funnel Audit (`Plane 0` Top-16 + `Plane 1` Exact Refinement)
+| Regime | Failing Archetypes | False Negatives | Confused With | Observable Geometric Cause |
+|---|---|---:|---|---|
+| `scale_extreme` | `sq_solid`, `diamond_sq` | `10/10` each (`20/360`) | `diamond_sq` ↔ `sq_solid` | **Exact rotational equivalence:** `diamond_sq` is a regular 4-gon (a square rotated `45°`). Any strictly rotation-invariant descriptor (both Geo60 and `Fourier Multi-Contour`) treats them as the same shape; `34/36 = 0.9444` is the theoretical ceiling on this 36-class labeling. |
+| `rot_arbitrary` | `sq_solid`, `diamond_sq` | `10/10` each (`20/360`) | `diamond_sq` ↔ `sq_solid` | Same exact rotational equivalence (`0` misses across the remaining 34 archetypes). |
+| `off_grid_stress` | `sq_solid`, `diamond_sq` | `10/10` each (`20/360`) | `diamond_sq` ↔ `sq_solid` | Same exact rotational equivalence (`0` misses across the remaining 34 archetypes). |
+| `hard_negatives` | `sq_solid`, `diamond_sq` | `30/30` + `15/15` (`45/360`) | `diamond_sq` ↔ `sq_solid` | Same exact rotational equivalence (`0` misses on stars vs. polygons or hole counts). |
 
-| Regime | Queries | Plane 0 `Recall@16` | Tiered `K=16` (`D0+D1`) `R@1` | Flat `1024 B` `R@1` | Degradation |
-|---|---:|---:|---:|---:|---:|
-| `scale_extreme` | 360 | **1.0000** | **0.9722** | 0.9722 | **0.0000** |
-| `rot_arbitrary` | 360 | **1.0000** | **0.9722** | 0.9722 | **0.0000** |
-| `hard_negatives` | 360 | **1.0000** | **0.9583** | 0.9583 | **0.0000** |
-| `off_grid_stress` | 360 | **1.0000** | **0.9722** | 0.9722 | **0.0000** |
-| `held_out_organic` | 120 | **1.0000** | **1.0000** | 1.0000 | **0.0000** |
+*(Stabilized Hu Moments separates `sq_solid` from `diamond_sq` at `0.9722–0.9833` only because axis-aligned vs. `45°`-rasterized edges differ slightly in discrete pixel area/moments at `256×256`.)*
 
-*(Note: `Test 6` evaluates exact class-level Top-1 agreement between `Tiered K=16` and `Flat 1024 B` across all catalog entries without the pairwise hard-negative tie-break filter used in `Test 3`.)*
+### 3. Test 5 — Out-of-Sample Held-Out Set (`held_out_organic`, `seed=1337`, `24` unseen shapes, `Q = 120`)
 
-### 4. Fair C/AVX2 Memory & L3 Bandwidth Comparison (`avx2_bandwidth_bench.c`, `N = 50,000 × 1024`)
+All 120 held-out queries apply arbitrary rotations (`19°, 57°, 113°, 197°, 283°`), scale (`0.65x..1.35x`), and translation (`±8 px`).
 
-Self-contained public benchmark compiled with `gcc -O3 -march=native -mavx2` (1 CPU thread, Ryzen 7 5700X with 32 MiB L3, verified `err = 0`):
+| Method (`held_out_organic`, `Q = 120`) | Bytes | Recall@1 | 95% CI (24-Cluster Boot) | Paired $\Delta$ vs. Geo60 (95% CI) | MRR | AUC | $d$ |
+|---|---:|---:|---|---|---:|---:|---:|
+| **Geo60 v3 (`Z_240 u8`, live `.npz`)** | **512+512 B** | **1.0000** | `[1.0000, 1.0000]` | *reference* | **1.0000** | **1.0000** | +2.23 |
+| Hu Moments (stabilized `f64`) | 56 B | 1.0000 | `[1.0000, 1.0000]` | `+0.0000 [+0.0000, +0.0000]` (TIE) | 1.0000 | 0.9999 | +1.92 |
+| PCA-32×32 (`f32`, 4× RAM) | 4096 B | 1.0000 | `[1.0000, 1.0000]` | `+0.0000 [+0.0000, +0.0000]` (TIE) | 1.0000 | 1.0000 | +3.34 |
+| Fourier 2D Contour (`f32`) | 256 B | 1.0000 | `[1.0000, 1.0000]` | `+0.0000 [+0.0000, +0.0000]` (TIE) | 1.0000 | 0.9997 | +1.40 |
+| Fourier Multi-Contour + Holes (`f32`) | 512 B | 0.9833 | `[0.9583, 1.0000]` | `+0.0167 [+0.0000, +0.0417]` (TIE) | 0.9917 | 0.9924 | +1.06 |
+| ORB + BFMatcher | 5825 B | 0.5583 | `[0.4167, 0.6917]` | **`+0.4417 [+0.3083, +0.5833]` (SIG)** | 0.7104 | 0.9435 | +1.95 |
+| Dense 32×32 `int8` / `f32` | 1024 / 4096 B | 0.1333 | `[0.0667, 0.1917]` | **`+0.8667 [+0.8083, +0.9333]` (SIG)** | 0.2590 | 0.6051 | +0.36 |
 
-| AVX2 Kernel (`N = 50,000 × 1024`) | Active Footprint | p50 (ms) | ns / comp | p95 (ms) | QPS | Effective Bandwidth |
-|---|---:|---:|---:|---:|---:|---:|
-| **AVX2 $\mathbb{Z}_{240}$ Tiered `K=16` (`512+512 B`, L3)** | **24.422 MiB** | **0.889** | **17.8 ns** | `1.131` | **1,125.1** | **26.83 GiB/s (28.81 GB/s)** |
-| **AVX2 `int8` dot product** (`maddubs` + `madd`) | 48.828 MiB | 1.934 | 38.7 ns | `2.391` | 516.9 | 24.65 GiB/s (26.47 GB/s) |
-| **AVX2 $\mathbb{Z}_{240}$ Flat `1024 B`** (`subs`+`min`+`sad`) | 48.828 MiB | 2.583 | 51.7 ns | `3.076` | 387.1 | 18.46 GiB/s (19.82 GB/s) |
-| **AVX2 `float32` dot product** (`fmadd_ps`, 4× RAM) | 195.312 MiB | 6.831 | 136.6 ns | `7.720` | 146.4 | 27.92 GiB/s (29.98 GB/s) |
+### 4. Test 6 — Dual-Plane Balanced LOD Funnel Audit (`Plane 0` `Recall@1/2/4/8/16`)
 
-> **Architectural takeaway:** By splitting the `1024 B` signature into two cache-aligned `512 B` planes, Stage 1 (`50,000 × 512 B = 24.41 MiB`) **fits cleanly inside a 32 MiB L3 cache** instead of spilling to DRAM (`48.83 MiB`), delivering **`2.91×` speedup over Flat `1024 B`** and **`7.68×` speedup over `AVX2 float32`** with **`0.0000` Top-1 loss** and `err = 0` bit-exact parity.
+> **Important methodological caveat:** On `36` base archetypes (or `24` held-out shapes), `K = 16` covers `44.4%` (`66.7%`) of the catalog and is strictly a **funnel sanity check**, not a recall guarantee at `N = 50,000` distinct classes. Reporting `Recall@1/2/4/8/16` exposes actual coarse-ranking sharpness (`Plane 0` already hits **`1.0000` at `Recall@2`** across all 5 regimes).
+
+| Regime | Catalog $N$ | Queries | P0 `R@1` | P0 `R@2` | P0 `R@4` | P0 `R@8` | P0 `R@16` | Tiered `K=16` `R@1` | Flat `1024 B` `R@1` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `scale_extreme` | 36 | 360 | 0.9722 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9722 | 0.9722 |
+| `rot_arbitrary` | 36 | 360 | 0.9722 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9722 | 0.9722 |
+| `hard_negatives` | 36 | 360 | 0.9583 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9583 | 0.9583 |
+| `off_grid_stress` | 36 | 360 | 0.9722 | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 0.9722 | 0.9722 |
+| `held_out_organic` | 24 | 120 | **1.0000** | **1.0000** | 1.0000 | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
 
 ---
 
-## Mathematical Foundations & Honest Caveats
+## Apples-to-Apples C/AVX2 Throughput Benchmark (`avx2_bandwidth_bench.c`)
 
-1. **Exact $C_{12}$ Lattice ($\mathbb{Z}[\zeta_{12}]$) vs. $\mathbb{Z}_{240}$ Angular Quantization:**
-   - The `0.000e+00` drift after `100,000` chained steps applies strictly to exact `+30°` rotations in $\mathbb{Z}[\zeta_{12}]$ (`(-c3, c0, c1 + c3, c2)`, determinant `+1`) vs. incremental `float32`/`float64` matrix multiplication. *(Caveat: a `k mod 12` lookup table also has zero drift on multiples of `30°`, whereas $\mathbb{Z}[\zeta_{12}]$ supports drift-free vector composition on the lattice.)*
-   - For arbitrary rasterized orientations, $\mathbb{Z}_{240}$ discretizes the circle in uniform **$1.5^\circ$** steps: exact on $C_5$ (`72° = 48`), $C_8$ (`45° = 30`), and $C_{12}$ (`30° = 20`), and strictly bounded to **$\le \pm 0.75^\circ$** off-grid.
-2. **Pure Topology Separated from Rendering (`N_3 → N_6`):**
-   - Expanding `272,791` Spectre tiles (`N_6`) with exact dual adjacency (`742,556` edges) occupies `4.42 MB` in $\mathbb{Z}[\zeta_{12}]$ (`17 B/tile`) vs. `29.14 MB` in materialized `float32` polygons (`112 B/tile`, `6.59×`). *(Caveat: compares an implicit hierarchical lattice reference against materialized 14-vertex polygons; a minimal un-materialized float pose `(x, y, rot_k)` takes `~9 B`.)*
+Compiled with `gcc -O3 -march=native -mavx2 -Wall -Wextra` (1 CPU thread, AMD Ryzen 7 5700X with 32 MiB L3, verified `err = 0` on `Z_240` and `int8`, `max_abs_err <= 3.4e-6` on `float32`). Both **Flat (`D = 1024`)** and **Tiered `K=16` (`D = 512 + 512`)** are implemented for all three data types at **L3-resident (`N = 50,000`)** and **DRAM-bound (`N = 200,000`)** scales:
+
+### A. `N = 50,000` (Plane 0 `Z_240`/`int8` = `24.4 MiB`, fits inside 32 MiB L3)
+
+| Mode & Kernel (`N = 50,000`, 1 thread) | Active Footprint | p50 (ms) | ns / cmp | p95 (ms) | QPS | Effective BW |
+|---|---:|---:|---:|---:|---:|---:|
+| `Flat`   **`Z_240` L1 (`1024 B u8`)** | 48.828 MiB | 2.221 | 44.4 ns | 2.806 | 450.2 | 21.47 GiB/s (23.05 GB/s) |
+| `Flat`   **`int8` dot (`1024 B i8`)** | 48.828 MiB | 2.159 | 43.2 ns | 2.693 | 463.1 | 22.08 GiB/s (23.71 GB/s) |
+| `Flat`   **`float32` dot (`4096 B f32`)** | 195.312 MiB | 7.529 | 150.6 ns | 8.387 | 132.8 | 25.33 GiB/s (27.20 GB/s) |
+| `Tiered K=16` **`Z_240` L1 (`512+512 B u8`)** | **24.422 MiB** | **1.063** | **21.3 ns** | **1.498** | **941.1** | **22.44 GiB/s (24.10 GB/s)** |
+| `Tiered K=16` **`int8` dot (`512+512 B i8`)** | **24.422 MiB** | **0.927** | **18.5 ns** | **1.215** | **1,078.3** | **25.72 GiB/s (27.61 GB/s)** |
+| `Tiered K=16` **`float32` dot (`2048+2048 B f32`)** | 97.688 MiB | 3.446 | 68.9 ns | 4.381 | 290.2 | 27.68 GiB/s (29.72 GB/s) |
+
+- **Architectural gain (`Flat → Tiered K=16`):** `Z_240 = 2.09×` | `int8 = 2.33×` | `float32 = 2.18×`.
+- **Representation ratio at equal `Tiered K=16`:** `Z_240 vs. int8 = 0.87×` | `Z_240 vs. float32 = 3.24×`.
+
+### B. `N = 200,000` (Plane 0 `Z_240`/`int8` = `97.7 MiB > 32 MiB L3`, strictly DRAM-bound)
+
+| Mode & Kernel (`N = 200,000`, 1 thread) | Active Footprint | p50 (ms) | ns / cmp | p95 (ms) | QPS | Effective BW |
+|---|---:|---:|---:|---:|---:|---:|
+| `Flat`   **`Z_240` L1 (`1024 B u8`)** | 195.312 MiB | 10.187 | 50.9 ns | 10.591 | 98.2 | 18.72 GiB/s (20.10 GB/s) |
+| `Flat`   **`int8` dot (`1024 B i8`)** | 195.312 MiB | 10.057 | 50.3 ns | 10.637 | 99.4 | 18.96 GiB/s (20.36 GB/s) |
+| `Flat`   **`float32` dot (`4096 B f32`)** | 781.250 MiB | 30.682 | 153.4 ns | 33.174 | 32.6 | 24.87 GiB/s (26.70 GB/s) |
+| `Tiered K=16` **`Z_240` L1 (`512+512 B u8`)** | **97.664 MiB** | **5.414** | **27.1 ns** | **6.211** | **184.7** | **17.62 GiB/s (18.92 GB/s)** |
+| `Tiered K=16` **`int8` dot (`512+512 B i8`)** | **97.664 MiB** | **5.002** | **25.0 ns** | **5.950** | **199.9** | **19.07 GiB/s (20.47 GB/s)** |
+| `Tiered K=16` **`float32` dot (`2048+2048 B f32`)** | 390.656 MiB | 16.162 | 80.8 ns | 20.153 | 61.9 | 23.61 GiB/s (25.35 GB/s) |
+
+- **Architectural gain (`Flat → Tiered K=16`):** `Z_240 = 1.88×` | `int8 = 2.01×` | `float32 = 1.90×`.
+- **Representation ratio at equal `Tiered K=16`:** `Z_240 vs. int8 = 0.92×` | `Z_240 vs. float32 = 2.99×` — confirming the **~3× advantage over `float32`** persists even completely outside L3 cache.
 
 ---
 
 ## Signature Contract & Known Failure Modes
 
-> *The Geo60 encoder is exposed strictly as a black box (see [NOTICE.md](NOTICE.md)). Full tables and `SHA-256` digests are published in [VERIFIED_GEO60_AUDIT.md](VERIFIED_GEO60_AUDIT.md).*
+> *Full tables and `SHA-256` digests are published in [VERIFIED_GEO60_AUDIT.md](VERIFIED_GEO60_AUDIT.md).*
 
 - **Format & Determinism:** `1024` `uint8` bytes in `[0, 239]` partitioned into two `512 B` cache-aligned planes (`Plane 0` + `Plane 1`), deterministic across `x86_64`, `ARM64`, and browser JS/WASM with zero random seed.
 - **Zero-`DIV` Exact Metric:** circular L1 distance $D_0 + D_1 = \sum_{j=0}^{511} d_{\mathbb{Z}_{240}}(a_j, b_j) + \sum_{j=512}^{1023} d_{\mathbb{Z}_{240}}(a_j, b_j)$ with bit-exact parity (`err = 0`) across C/AVX2, ARM NEON, Python, and JS.
-- **Measured Failure Modes:**
+- **Measured Failure Modes & Trade-Offs:**
   1. **Morphological hole closure (`Test 4`):** `R@1 = 1.00` at `k = 9 px` and `25 px` (`0/5` collapsed), dropping to **`0.60` at `k = 45 px` and `75 px`** (`2/5` sealed holes collapse into their solid twin).
-  2. **Spectral trade-off (`Fourier Multi-Contour 512 B`):** if your pipeline allows `float32`, hierarchical contour extraction (`RETR_CCOMP`), and FFTs, `Fourier Multi-Contour` ties Geo60 v3 on clean synthetic rotations and off-grid stress (`0.9444`), whereas Geo60 v3 wins on extreme scale (`0.9444` vs. `0.9194`), hard negatives (`0.8750` vs. `0.8694`), hole topology (`0.8333` vs. `0.8222`), and unseen organic shapes (`1.0000` vs. `0.9833`) while scanning `512 B` coarse planes in L3 at `1,125 QPS` with a pure `uint8` hot path.
+  2. **Clean-mask vs. integer-only trade-offs:** On clean `256×256` binary masks, stabilized `Hu Moments (56 B f64)` and `Fourier Multi-Contour (512 B f32)` achieve statistically comparable Recall@1 (overlapping 95% CIs); `Hu Moments` requires `float64` and collapses to `0.0833` under `20%` border occlusion, while `Fourier Multi-Contour` requires `float32`, `RETR_CCOMP`, and FFTs. Geo60 trades `1 KB` storage for a **pure `uint8` branchless integer hot path (`0` floats, `0` DIVs, `0` FFTs)** with bit-exact SIMD/NEON/JS parity.
   3. **Severe partial occlusion (`>25–30%`), extreme downsampling (`< 16×16` px), and perspective warp** degrade 2D similarity invariance.
   4. **Off-grid quantization bound (`±0.75°`):** not intended for sub-degree metrology.

@@ -111,8 +111,8 @@ def generate_l1_lut_speedup_svg(out_path: Path) -> None:
     w, h = 920, 495
     lines = _svg_header(
         w, h,
-        "Zero-DIV L1 LUT Speedup & AVX2 DRAM Bandwidth (N = 50,000 × 1024)",
-        "Fair C/AVX2 comparison: Z₂₄₀ u8 (48.8 MiB) vs. int8 dot (48.8 MiB) vs. float32 (195.3 MiB, 4× DRAM traffic)",
+        "Zero-DIV L1 LUT Speedup & Apples-to-Apples AVX2 Tiered K=16 Bandwidth",
+        "Fair C/AVX2 comparison (N = 50,000, 1 thread): Tiered K=16 vs. Flat across Z₂₄₀ u8, int8 dot, and float32 dot",
     )
     lx, ly, lw, lh = 32, 86, 376, 366
     lines.append(f'  <rect x="{lx}" y="{ly}" width="{lw}" height="{lh}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
@@ -134,16 +134,16 @@ def generate_l1_lut_speedup_svg(out_path: Path) -> None:
 
     rx, ry, rw, rh = 428, 86, 460, 366
     lines.append(f'  <rect x="{rx}" y="{ry}" width="{rw}" height="{rh}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
-    lines.append(f'  <text x="{rx + 18}" y="{ry + 28}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="14" font-weight="700">N = 50,000 Scan: RAM Parity vs. float32</text>')
-    lines.append(f'  <text x="{rx + 18}" y="{ry + 46}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="10.5">avx2_bandwidth_bench.c (1 CPU thread) · p50 latency (ms) &amp; GB/s</text>')
+    lines.append(f'  <text x="{rx + 18}" y="{ry + 28}" fill="{TEXT}" font-family="{FONT_SANS}" font-size="14" font-weight="700">N = 50,000 Apples-to-Apples (Tiered K=16)</text>')
+    lines.append(f'  <text x="{rx + 18}" y="{ry + 46}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="10.5">avx2_bandwidth_bench.c (1 CPU thread) · p50 latency (ms) &amp; QPS</text>')
 
     for i, (lbl, val, sub, col, vtxt) in enumerate([
-        ("AVX2 f32 dot", 6.83, "195.3 MiB · 30.0 GB/s", ROSE, "6.83 ms"),
-        ("AVX2 Z₂₄₀ Flat", 2.58, "48.8 MiB · 19.8 GB/s", VIOLET, "2.58 ms"),
-        ("AVX2 int8 dot", 1.93, "48.8 MiB · 26.5 GB/s", CYAN, "1.93 ms"),
-        ("Z₂₄₀ Tiered K16", 0.89, "24.4 MiB L3 · 1,125 QPS", EMERALD, "0.89 ms"),
+        ("Tiered f32 K16", 3.45, "97.7 MiB · 290 QPS", ROSE, "3.45 ms"),
+        ("Flat Z₂₄₀ 1024", 2.22, "48.8 MiB · 450 QPS", VIOLET, "2.22 ms"),
+        ("Tiered Z₂₄₀ K16", 1.06, "24.4 MiB · 941 QPS", EMERALD, "1.06 ms"),
+        ("Tiered int8 K16", 0.93, "24.4 MiB · 1,078 QPS", CYAN, "0.93 ms"),
     ]):
-        bh = max(14.0, (val / 7.8) * max_bar_h)
+        bh = max(14.0, (val / 4.0) * max_bar_h)
         bx = rx + 20 + i * 108
         by = base_y - bh
         lines.append(f'  <rect x="{bx}" y="{by:.1f}" width="92" height="{bh:.1f}" rx="6" fill="{col}" fill-opacity="0.90"/>')
@@ -151,7 +151,7 @@ def generate_l1_lut_speedup_svg(out_path: Path) -> None:
         lines.append(f'  <text x="{bx + 46.0:.1f}" y="{base_y + 19}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.5">{lbl}</text>')
         lines.append(f'  <text x="{bx + 46.0:.1f}" y="{base_y + 34}" text-anchor="middle" fill="{AMBER}" font-family="{FONT_MONO}" font-size="8.5">{sub}</text>')
     lines.append(f'  <line x1="{rx + 16}" y1="{base_y}" x2="{rx + rw - 16}" y2="{base_y}" stroke="{BORDER}" stroke-width="1.5"/>')
-    lines.append(f'  <text x="{rx + 18}" y="{base_y + 52}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">v3 Dual-Plane K=16 fits Plane 0 (24.4 MiB) in 32 MiB L3: 0.89 ms (17.8 ns/cmp, 2.91× vs Flat, 7.68× vs f32).</text>')
+    lines.append(f'  <text x="{rx + 18}" y="{base_y + 52}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.2">DRAM-bound N=200k (97.7 MiB &gt; L3): Z₂₄₀ 5.41 ms vs int8 5.00 ms (0.92×) vs f32 16.16 ms (2.99×).</text>')
 
     lines.extend(_svg_footer(w, h))
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -161,8 +161,8 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
     w, h = 960, 540
     lines = _svg_header(
         w, h,
-        "Live Benchmark Evaluation (v3.0.0 .npz · 36 Base + 24 Held-Out Shapes)",
-        "Recall@1 % (Cluster Block Bootstrap 95% CIs): Geo60 v3 Dual-Plane (1 KB u8) vs. Fourier Multi-Contour (512 B f32), PCA-32×32 & Dense int8",
+        "Live Benchmark Evaluation (v3.0.1 Audit · 36 Base + 24 Held-Out Shapes)",
+        "Recall@1 % (Paired Cluster Bootstrap 95% CIs): Geo60 v3 vs. Stabilized Hu, Fourier Multi-Contour, PCA-32×32 & Dense int8",
     )
     px0, py0, pw, ph = 68, 94, 860, 320
     lines.append(f'  <rect x="{px0}" y="{py0}" width="{pw}" height="{ph}" rx="8" fill="{PANEL}" stroke="{BORDER}"/>')
@@ -176,51 +176,52 @@ def generate_invariance_comparison_svg(out_path: Path) -> None:
     groups = [
         (
             "Scale 0.25x–4x",
-            [("Geo60", 94.4, EMERALD), ("Fourier MC", 91.9, CYAN), ("PCA-32", 76.1, AMBER), ("Dense i8", 100.0, ROSE)],
+            [("Geo60", 94.4, EMERALD), ("Hu stab", 92.5, VIOLET), ("Fourier MC", 91.9, CYAN), ("PCA-32", 76.1, AMBER), ("Dense i8", 100.0, ROSE)],
         ),
         (
             "Arb. Rotation",
-            [("Geo60", 94.4, EMERALD), ("Fourier MC", 94.4, CYAN), ("PCA-32", 66.7, AMBER), ("Dense i8", 24.7, ROSE)],
+            [("Geo60", 94.4, EMERALD), ("Hu stab", 98.3, VIOLET), ("Fourier MC", 94.4, CYAN), ("PCA-32", 66.7, AMBER), ("Dense i8", 24.7, ROSE)],
         ),
         (
             "Hard Negatives",
-            [("Geo60", 87.5, EMERALD), ("Fourier MC", 86.9, CYAN), ("PCA-32", 69.7, AMBER), ("Dense i8", 53.1, ROSE)],
+            [("Geo60", 87.5, EMERALD), ("Hu stab", 93.1, VIOLET), ("Fourier MC", 86.9, CYAN), ("PCA-32", 69.7, AMBER), ("Dense i8", 53.1, ROSE)],
         ),
         (
             "Off-Grid Stress",
-            [("Geo60", 94.4, EMERALD), ("Fourier MC", 94.4, CYAN), ("PCA-32", 67.8, AMBER), ("Dense i8", 23.6, ROSE)],
+            [("Geo60", 94.4, EMERALD), ("Hu stab", 97.2, VIOLET), ("Fourier MC", 94.4, CYAN), ("PCA-32", 67.8, AMBER), ("Dense i8", 23.6, ROSE)],
         ),
         (
             "Held-Out (24)",
-            [("Geo60", 100.0, EMERALD), ("Fourier MC", 98.3, CYAN), ("PCA-32", 100.0, AMBER), ("Dense i8", 13.3, ROSE)],
+            [("Geo60", 100.0, EMERALD), ("Hu stab", 100.0, VIOLET), ("Fourier MC", 98.3, CYAN), ("PCA-32", 100.0, AMBER), ("Dense i8", 13.3, ROSE)],
         ),
     ]
     group_w = pw / len(groups)
     base_y = y_of(0)
     for gi, (gname, series) in enumerate(groups):
         gx_center = px0 + (gi + 0.5) * group_w
-        bar_w = 30
-        gap = 6
+        bar_w = 24
+        gap = 5
         start_x = gx_center - (len(series) * bar_w + (len(series) - 1) * gap) * 0.5
         for si, (_, val, col) in enumerate(series):
             bx = start_x + si * (bar_w + gap)
             by = y_of(val)
             bh = max(3.0, base_y - by)
             lines.append(f'  <rect x="{bx:.1f}" y="{base_y - bh:.1f}" width="{bar_w}" height="{bh:.1f}" rx="4" fill="{col}" fill-opacity="0.9"/>')
-            lines.append(f'  <text x="{bx + bar_w * 0.5:.1f}" y="{base_y - bh - 6:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="9" font-weight="700">{val:.1f}%</text>')
+            lines.append(f'  <text x="{bx + bar_w * 0.5:.1f}" y="{base_y - bh - 5:.1f}" text-anchor="middle" fill="{col}" font-family="{FONT_MONO}" font-size="8" font-weight="700">{val:.1f}</text>')
         lines.append(f'  <text x="{gx_center:.1f}" y="{base_y + 22}" text-anchor="middle" fill="{TEXT}" font-family="{FONT_SANS}" font-size="11.5" font-weight="600">{escape(gname)}</text>')
 
-    lx, ly = px0 + 12, py0 + ph + 46
+    lx, ly = px0 + 8, py0 + ph + 46
     for lbl, col, step in [
-        ("Geo60 Z₂₄₀ (1024 B u8 · live .npz)", EMERALD, 240),
-        ("Fourier Multi-Contour + Holes (512 B f32)", CYAN, 282),
-        ("PCA-32×32 (4096 B f32)", AMBER, 178),
-        ("Dense int8 (1024 B)", ROSE, 145),
+        ("Geo60 Z₂₄₀ (1 KB u8)", EMERALD, 168),
+        ("Hu Stabilized (56 B f64)", VIOLET, 182),
+        ("Fourier MC (512 B f32)", CYAN, 178),
+        ("PCA-32 (4 KB f32)", AMBER, 152),
+        ("Dense int8 (1 KB)", ROSE, 145),
     ]:
         lines.append(f'  <rect x="{lx}" y="{ly - 10}" width="12" height="12" rx="3" fill="{col}"/>')
-        lines.append(f'  <text x="{lx + 17}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="10">{lbl}</text>')
+        lines.append(f'  <text x="{lx + 16}" y="{ly}" fill="{TEXT}" font-family="{FONT_MONO}" font-size="9.5">{lbl}</text>')
         lx += step
-    lines.append(f'  <text x="{px0 + 12}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.5">Hole-topology hard negatives (Q=180): Geo60 83.3% (AUC 1.000) vs. Fourier Multi-Contour 82.2% vs. single-contour Fourier 2D 0.0%.</text>')
+    lines.append(f'  <text x="{px0 + 8}" y="{ly + 20}" fill="{MUTED}" font-family="{FONT_MONO}" font-size="9.2">Note: 100% of Geo60 &amp; Fourier MC misses on Scale/Rot/Off-Grid (34/36=94.4%) are sq_solid vs. diamond_sq (same square rotated 45°); Hu collapses to 8.3% under 20% border occlusion.</text>')
     lines.extend(_svg_footer(w, h))
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -230,7 +231,7 @@ def main() -> None:
     generate_cache_wall_svg(ASSETS_DIR / "cache_wall_n3_n6.svg")
     generate_l1_lut_speedup_svg(ASSETS_DIR / "l1_lut_speedup.svg")
     generate_invariance_comparison_svg(ASSETS_DIR / "invariance_comparison.svg")
-    print("Generated 3 English v2 SVG charts in", ASSETS_DIR.name)
+    print("Generated 3 English v3.0.1 SVG charts in", ASSETS_DIR.name)
 
 
 if __name__ == "__main__":
