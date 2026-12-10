@@ -32,6 +32,7 @@ License: MIT (see LICENSE)
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import time
 from pathlib import Path
@@ -41,12 +42,17 @@ import cv2
 import numpy as np
 
 from run_reproducible_bench import (
+    _fourier_2d_512b_naive_int8_vec,
     _fourier_2d_int8_vec,
     _fourier_2d_vec,
+    _fourier_mc_512b_naive_int8_vec,
     _fourier_mc_int8_vec,
+    _fourier_ms_weighted_512b_int8_vec,
     _fourier_multicontour_vec,
     _hu_vec,
     _pca_dense_vec,
+    _zernike_512b_int8_vec,
+    paired_cluster_bootstrap_family_holm,
 )
 
 DEFAULT_NPZ = Path(__file__).resolve().parent / "data" / "mpeg7_geo60_v3.npz"
@@ -164,10 +170,11 @@ def class_bootstrap_ci(scores: np.ndarray, labels: np.ndarray, n_boot: int = 100
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="MPEG-7 CE-Shape-1 Part B Benchmark (Geo60 v3 vs. CPU Baselines)")
+    parser = argparse.ArgumentParser(description="MPEG-7 CE-Shape-1 Part B Benchmark (Geo60 v4.1 vs. CPU Baselines)")
     parser.add_argument("--npz", type=Path, default=DEFAULT_NPZ)
     parser.add_argument("--mpeg7-dir", type=Path, default=None)
     parser.add_argument("--masks-cache", type=Path, default=None)
+    parser.add_argument("--out-json", type=Path, default=None)
     args = parser.parse_args()
 
     t0 = time.perf_counter()
@@ -190,12 +197,16 @@ def main() -> None:
 
     print(f"=== MPEG-7 CE-Shape-1 Part B Benchmark (N={n}, 70 classes x 20 instances) ===")
 
-    # 1. Geo60-512 (Plane 0 Only, bytes 0..511 = v4.0.0 primary) & Geo60 v3 Flat (1024 B ablation ref)
-    #    Both are computed live from data/mpeg7_geo60_v3.npz so the Plane 1 ablation is 100% reproducible.
+    # 1. Geo60-512 (Plane 0 Only, 512 B = v4 primary), opaque size-sweep sub-views (256 B / 128 B),
+    #    and Geo60 v3 Flat (1024 B ablation ref) — all computed live from data/mpeg7_geo60_v3.npz.
     d0_mat = z240_pairwise_l1(descs[:, :512])
     d1_mat = z240_pairwise_l1(descs[:, 512:])
     d_flat = d0_mat + d1_mat
+    d_256 = z240_pairwise_l1(descs[:, 0:512:2])
+    d_128 = z240_pairwise_l1(descs[:, 0:512:4])
     g60_512_bull, g60_512_loo = eval_from_dist_matrix(d0_mat, labels)
+    g60_256_bull, g60_256_loo = eval_from_dist_matrix(d_256, labels)
+    g60_128_bull, g60_128_loo = eval_from_dist_matrix(d_128, labels)
     g60_flat_bull, g60_flat_loo = eval_from_dist_matrix(d_flat, labels)
 
     # 2. Dual-Plane Funnel Selectivity at N = 1,400 (K = 16, 40, 64, 128)
@@ -247,8 +258,12 @@ def main() -> None:
     hu_mat = np.vstack([_hu_vec(m) for m in masks])
     fmc_mat = np.vstack([_fourier_multicontour_vec(m) for m in masks])
     fmc_i8_mat = np.vstack([_fourier_mc_int8_vec(m) for m in masks])
+    fmc_512_naive_mat = np.vstack([_fourier_mc_512b_naive_int8_vec(m) for m in masks])
     f2d_mat = np.vstack([_fourier_2d_vec(m) for m in masks])
     f2d_i8_mat = np.vstack([_fourier_2d_int8_vec(m) for m in masks])
+    f2d_512_naive_mat = np.vstack([_fourier_2d_512b_naive_int8_vec(m) for m in masks])
+    fms_512_mat = np.vstack([_fourier_ms_weighted_512b_int8_vec(m) for m in masks])
+    zern_512_mat = np.vstack([_zernike_512b_int8_vec(m) for m in masks])
     pca_mat = np.vstack([_pca_dense_vec(m) for m in masks])
 
     def _i8_cos_dist(mat_i8: np.ndarray) -> np.ndarray:
@@ -256,48 +271,101 @@ def main() -> None:
         mu = mf / np.maximum(1e-8, np.linalg.norm(mf, axis=1, keepdims=True))
         return 1.0 - (mu @ mu.T).astype(np.float64)
 
+    def _i8_l1_dist(mat_i8: np.ndarray, chunk: int = 128) -> np.ndarray:
+        nn = mat_i8.shape[0]
+        dist = np.empty((nn, nn), dtype=np.int32)
+        m16 = mat_i8.astype(np.int16)
+        for s in range(0, nn, chunk):
+            e = min(nn, s + chunk)
+            dist[s:e] = np.abs(m16[s:e, None, :] - m16[None, :, :]).sum(axis=2, dtype=np.int32)
+        return dist
+
     hu_dist = np.linalg.norm(hu_mat[:, None, :] - hu_mat[None, :, :], axis=2)
     fmc_dist = 1.0 - (fmc_mat @ fmc_mat.T).astype(np.float64)
     fmc_i8_dist = _i8_cos_dist(fmc_i8_mat)
+    fmc_512_naive_dist = _i8_cos_dist(fmc_512_naive_mat)
     f2d_dist = 1.0 - (f2d_mat @ f2d_mat.T).astype(np.float64)
     f2d_i8_dist = _i8_cos_dist(f2d_i8_mat)
+    f2d_512_naive_dist = _i8_cos_dist(f2d_512_naive_mat)
+    fms_512_l1_dist = _i8_l1_dist(fms_512_mat)
+    zern_512_l1_dist = _i8_l1_dist(zern_512_mat)
     pca_dist = 1.0 - (pca_mat @ pca_mat.T).astype(np.float64)
 
-    results = [
-        ("Geo60-512 (v4.0.0 primary, 512 B u8)", g60_512_bull, g60_512_loo),
-        ("Geo60 v3 Flat (1024 B u8, ablation ref)", g60_flat_bull, g60_flat_loo),
+    results: List[Tuple[str, int, np.ndarray, np.ndarray]] = [
+        ("Geo60-512 (v4 primary, 512 B u8)", 512, g60_512_bull, g60_512_loo),
+        ("Geo60-256 (strided ::2, 256 B u8)", 256, g60_256_bull, g60_256_loo),
+        ("Geo60-128 (strided ::4, 128 B u8)", 128, g60_128_bull, g60_128_loo),
+        ("Geo60 v3 Flat (1024 B u8, ablation)", 1024, g60_flat_bull, g60_flat_loo),
     ]
-    for name, dm in (
-        ("Fourier Multi-Contour + Holes (512 B f32)", fmc_dist),
-        ("Fourier Multi-Contour int8 (128 B i8)", fmc_i8_dist),
-        ("Fourier 2D Contour (256 B f32)", f2d_dist),
-        ("Fourier 2D Contour int8 (64 B i8)", f2d_i8_dist),
-        ("PCA-32x32 (4096 B f32)", pca_dist),
-        ("Hu Moments stabilized (56 B f64)", hu_dist),
+    for name, nbytes, dm in (
+        ("Zernike Multi-Scale int8 L1 (512 B, inf.)", 512, zern_512_l1_dist),
+        ("Fourier MS-Weighted int8 L1 (512 B, inf.)", 512, fms_512_l1_dist),
+        ("Fourier 2D int8 (64 B i8)", 64, f2d_i8_dist),
+        ("Fourier 2D int8 (512 B naive ctrl)", 512, f2d_512_naive_dist),
+        ("Fourier MC int8 (128 B i8)", 128, fmc_i8_dist),
+        ("Fourier MC int8 (512 B naive ctrl)", 512, fmc_512_naive_dist),
+        ("Fourier MC + Holes (512 B f32)", 512, fmc_dist),
+        ("Fourier 2D Contour (256 B f32)", 256, f2d_dist),
+        ("PCA-32x32 (4096 B f32)", 4096, pca_dist),
+        ("Hu Moments stabilized (56 B f64)", 56, hu_dist),
     ):
         b, l = eval_from_dist_matrix(dm, labels)
-        results.append((name, b, l))
+        results.append((name, nbytes, b, l))
 
-    print("\n[MPEG-7 CE-Shape-1 Part B Retrieval Results (70-Class Cluster Bootstrap 95% CI vs Geo60-512)]")
-    for name, b, l in results:
+    contender_bull = {name: b for name, _, b, _ in results[1:]}
+    contender_loo = {name: l for name, _, _, l in results[1:]}
+    holm_bull = paired_cluster_bootstrap_family_holm(g60_512_bull, contender_bull, labels, n_boot=10000, seed=42)
+    holm_loo = paired_cluster_bootstrap_family_holm(g60_512_loo, contender_loo, labels, n_boot=10000, seed=42)
+
+    print("\n[MPEG-7 CE-Shape-1 Part B Retrieval Results (70-Class Paired Bootstrap + Holm-Bonferroni vs Geo60-512)]")
+    out_rows = []
+    for name, nbytes, b, l in results:
         b_lo, b_hi = class_bootstrap_ci(b, labels)
         l_lo, l_hi = class_bootstrap_ci(l, labels)
+        row_obj: Dict[str, Any] = {
+            "method": name,
+            "bytes": nbytes,
+            "bullseye_r40": round(float(np.mean(b)), 4),
+            "bullseye_ci95": [b_lo, b_hi],
+            "top1_loo": round(float(np.mean(l)), 4),
+            "top1_loo_ci95": [l_lo, l_hi],
+        }
         if name.startswith("Geo60-512"):
             print(
-                f"  * {name:42s} | Bullseye R@40={np.mean(b):.4f} [{b_lo:.4f}, {b_hi:.4f}] | "
-                f"Top-1 LOO={np.mean(l):.4f} [{l_lo:.4f}, {l_hi:.4f}]  (primary)"
+                f"  * {name:42s} | Bullseye={np.mean(b):.4f} [{b_lo:.4f},{b_hi:.4f}] | "
+                f"Top-1 LOO={np.mean(l):.4f} [{l_lo:.4f},{l_hi:.4f}]  (primary)"
             )
         else:
-            pb = paired_class_bootstrap(g60_512_bull, b, labels)
-            pl = paired_class_bootstrap(g60_512_loo, l, labels)
-            sb = "SIG" if pb["significant"] else "TIE"
-            sl = "SIG" if pl["significant"] else "TIE"
+            pb = holm_bull[name]
+            pl = holm_loo[name]
+            row_obj["paired_bullseye_vs_geo60_512"] = pb
+            row_obj["paired_loo_vs_geo60_512"] = pl
             print(
-                f"  * {name:42s} | Bullseye R@40={np.mean(b):.4f} [{b_lo:.4f}, {b_hi:.4f}] "
-                f"(d_512={pb['delta']:+.4f} [{pb['ci95_low']:+.4f},{pb['ci95_high']:+.4f}] {sb}) | "
-                f"Top-1 LOO={np.mean(l):.4f} [{l_lo:.4f}, {l_hi:.4f}] "
-                f"(d_512={pl['delta']:+.4f} [{pl['ci95_low']:+.4f},{pl['ci95_high']:+.4f}] {sl})"
+                f"  * {name:42s} | Bull={np.mean(b):.4f} "
+                f"(d={pb['delta']:+.4f} p_h={pb['p_holm']:.4f} {pb['verdict']}) | "
+                f"LOO={np.mean(l):.4f} "
+                f"(d={pl['delta']:+.4f} p_h={pl['p_holm']:.4f} {pl['verdict']})"
             )
+        out_rows.append(row_obj)
+
+    if args.out_json is not None:
+        args.out_json.parent.mkdir(parents=True, exist_ok=True)
+        args.out_json.write_text(
+            json.dumps(
+                {
+                    "schema_version": "geo60_mpeg7_v41_holm_audit",
+                    "release": "v4.1",
+                    "catalog_size": n,
+                    "n_classes": len(class_names),
+                    "n_boot": 10000,
+                    "multiple_comparison_correction": "Holm-Bonferroni step-down (alpha=0.05)",
+                    "contenders": out_rows,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"Saved JSON report to {args.out_json}")
 
     print(f"\nCompleted in {time.perf_counter() - t0:.2f}s")
 

@@ -1,0 +1,897 @@
+{
+  "schema_version": "geo60_pareto_50k_v41_holm_audit",
+  "release": "v4.1",
+  "protocol": "MPEG-7 CE-Shape-1 Part B (1,400 queries) searched leave-one-out against N=50,000 catalogs (1,400 MPEG-7 + 48,600 distractors, seed=2026) under two distractor conditions: (A) standard glyph distractors and (B) strictly hole-free Euler==1 distractors (0 internal holes). Paired 70-class cluster bootstrap (10,000 resamples) with Holm-Bonferroni correction.",
+  "conditions": {
+    "standard": {
+      "condition": "standard_glyph_distractors",
+      "hole_free": false,
+      "catalog_size": 50000,
+      "mpeg7_queries": 1400,
+      "distractors": 48600,
+      "unique_base_glyphs": 6000,
+      "distractors_with_holes": 23988,
+      "distractors_with_holes_pct": 49.36,
+      "distractors_euler1": 12794,
+      "distractors_euler1_pct": 26.33,
+      "seed": 2026,
+      "n_boot": 10000,
+      "multiple_comparison_correction": "Holm-Bonferroni step-down (alpha=0.05)",
+      "contenders": [
+        {
+          "method": "Geo60-512 (Z_240 u8, primary)",
+          "bytes": 512,
+          "top1_loo": 0.88,
+          "top1_loo_ci95": [
+            0.8486,
+            0.9107
+          ],
+          "bullseye_r40": 0.531,
+          "bullseye_r40_ci95": [
+            0.4757,
+            0.5953
+          ]
+        },
+        {
+          "method": "Geo60-256 (strided ::2, 256 B u8)",
+          "bytes": 256,
+          "top1_loo": 0.8736,
+          "top1_loo_ci95": [
+            0.8414,
+            0.9071
+          ],
+          "bullseye_r40": 0.5242,
+          "bullseye_r40_ci95": [
+            0.4689,
+            0.5879
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0064,
+            "ci95_low": -0.0029,
+            "ci95_high": 0.0164,
+            "ci_adj_low": -0.0064,
+            "ci_adj_high": 0.0214,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.170983,
+            "significant_unadjusted": false,
+            "p_holm": 0.341966,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0067,
+            "ci95_low": 0.0032,
+            "ci95_high": 0.0105,
+            "ci_adj_low": 0.0017,
+            "ci_adj_high": 0.012,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Geo60-128 (strided ::4, 128 B u8)",
+          "bytes": 128,
+          "top1_loo": 0.8507,
+          "top1_loo_ci95": [
+            0.8128,
+            0.8872
+          ],
+          "bullseye_r40": 0.5021,
+          "bullseye_r40_ci95": [
+            0.4464,
+            0.5676
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0293,
+            "ci95_low": 0.0157,
+            "ci95_high": 0.0436,
+            "ci_adj_low": 0.01,
+            "ci_adj_high": 0.0507,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0289,
+            "ci95_low": 0.0192,
+            "ci95_high": 0.0388,
+            "ci_adj_low": 0.0157,
+            "ci_adj_high": 0.0429,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Geo60 v3 Flat (1024 B u8, abl.)",
+          "bytes": 1024,
+          "top1_loo": 0.8329,
+          "top1_loo_ci95": [
+            0.7871,
+            0.8757
+          ],
+          "bullseye_r40": 0.5099,
+          "bullseye_r40_ci95": [
+            0.4532,
+            0.5749
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0471,
+            "ci95_low": 0.0293,
+            "ci95_high": 0.0664,
+            "ci_adj_low": 0.0221,
+            "ci_adj_high": 0.0757,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0211,
+            "ci95_low": 0.0129,
+            "ci95_high": 0.0296,
+            "ci_adj_low": 0.0095,
+            "ci_adj_high": 0.0341,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Zernike Multi-Scale int8 L1 (512 B, inf.)",
+          "bytes": 512,
+          "top1_loo": 0.9043,
+          "top1_loo_ci95": [
+            0.8736,
+            0.9307
+          ],
+          "bullseye_r40": 0.6056,
+          "bullseye_r40_ci95": [
+            0.5519,
+            0.6641
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": -0.0243,
+            "ci95_low": -0.0407,
+            "ci95_high": -0.0086,
+            "ci_adj_low": -0.0486,
+            "ci_adj_high": -0.0021,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0026,
+            "significant_unadjusted": true,
+            "p_holm": 0.012999,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": -0.0746,
+            "ci95_low": -0.1052,
+            "ci95_high": -0.0449,
+            "ci_adj_low": -0.1164,
+            "ci_adj_high": -0.0333,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Fourier MS-Weighted int8 L1 (512 B, inf.)",
+          "bytes": 512,
+          "top1_loo": 0.8914,
+          "top1_loo_ci95": [
+            0.8543,
+            0.9257
+          ],
+          "bullseye_r40": 0.5665,
+          "bullseye_r40_ci95": [
+            0.5065,
+            0.6325
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": -0.0114,
+            "ci95_low": -0.0307,
+            "ci95_high": 0.0079,
+            "ci_adj_low": -0.0387,
+            "ci_adj_high": 0.0157,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.237576,
+            "significant_unadjusted": false,
+            "p_holm": 0.341966,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": -0.0355,
+            "ci95_low": -0.0664,
+            "ci95_high": -0.0056,
+            "ci_adj_low": -0.0782,
+            "ci_adj_high": 0.0063,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.021998,
+            "significant_unadjusted": true,
+            "p_holm": 0.021998,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": false,
+            "verdict": "SIG (Holm, border CI)"
+          }
+        },
+        {
+          "method": "Fourier 2D int8 (64 B i8)",
+          "bytes": 64,
+          "top1_loo": 0.845,
+          "top1_loo_ci95": [
+            0.7979,
+            0.8886
+          ],
+          "bullseye_r40": 0.4722,
+          "bullseye_r40_ci95": [
+            0.4115,
+            0.5437
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.035,
+            "ci95_low": 0.0021,
+            "ci95_high": 0.07,
+            "ci_adj_low": -0.01,
+            "ci_adj_high": 0.0857,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.036596,
+            "significant_unadjusted": true,
+            "p_holm": 0.109789,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "MOD (unadj.)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0588,
+            "ci95_low": 0.0222,
+            "ci95_high": 0.0949,
+            "ci_adj_low": 0.006,
+            "ci_adj_high": 0.1101,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0022,
+            "significant_unadjusted": true,
+            "p_holm": 0.006599,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Fourier 2D int8 (512 B naive ctrl)",
+          "bytes": 512,
+          "top1_loo": 0.8421,
+          "top1_loo_ci95": [
+            0.795,
+            0.8864
+          ],
+          "bullseye_r40": 0.4718,
+          "bullseye_r40_ci95": [
+            0.4116,
+            0.5432
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0379,
+            "ci95_low": 0.005,
+            "ci95_high": 0.0736,
+            "ci_adj_low": -0.0093,
+            "ci_adj_high": 0.0902,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.027397,
+            "significant_unadjusted": true,
+            "p_holm": 0.109589,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "MOD (unadj.)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0592,
+            "ci95_low": 0.0226,
+            "ci95_high": 0.0955,
+            "ci_adj_low": 0.0065,
+            "ci_adj_high": 0.1108,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0022,
+            "significant_unadjusted": true,
+            "p_holm": 0.006599,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Fourier MC int8 (128 B i8)",
+          "bytes": 128,
+          "top1_loo": 0.7907,
+          "top1_loo_ci95": [
+            0.7393,
+            0.84
+          ],
+          "bullseye_r40": 0.4594,
+          "bullseye_r40_ci95": [
+            0.3942,
+            0.5355
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0893,
+            "ci95_low": 0.0543,
+            "ci95_high": 0.1257,
+            "ci_adj_low": 0.0407,
+            "ci_adj_high": 0.1402,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0715,
+            "ci95_low": 0.0364,
+            "ci95_high": 0.1056,
+            "ci_adj_low": 0.0223,
+            "ci_adj_high": 0.1191,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Fourier MC int8 (512 B naive ctrl)",
+          "bytes": 512,
+          "top1_loo": 0.785,
+          "top1_loo_ci95": [
+            0.7307,
+            0.8343
+          ],
+          "bullseye_r40": 0.4627,
+          "bullseye_r40_ci95": [
+            0.3954,
+            0.5381
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.095,
+            "ci95_low": 0.0579,
+            "ci95_high": 0.1343,
+            "ci_adj_low": 0.0436,
+            "ci_adj_high": 0.1521,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0683,
+            "ci95_low": 0.0333,
+            "ci95_high": 0.1028,
+            "ci_adj_low": 0.0186,
+            "ci_adj_high": 0.1158,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0004,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        }
+      ]
+    },
+    "hole_free": {
+      "condition": "hole_free_euler1_distractors",
+      "hole_free": true,
+      "catalog_size": 50000,
+      "mpeg7_queries": 1400,
+      "distractors": 48600,
+      "unique_base_glyphs": 2214,
+      "distractors_with_holes": 0,
+      "distractors_with_holes_pct": 0.0,
+      "distractors_euler1": 48600,
+      "distractors_euler1_pct": 100.0,
+      "seed": 2026,
+      "n_boot": 10000,
+      "multiple_comparison_correction": "Holm-Bonferroni step-down (alpha=0.05)",
+      "contenders": [
+        {
+          "method": "Geo60-512 (Z_240 u8, primary)",
+          "bytes": 512,
+          "top1_loo": 0.8536,
+          "top1_loo_ci95": [
+            0.8114,
+            0.8936
+          ],
+          "bullseye_r40": 0.4994,
+          "bullseye_r40_ci95": [
+            0.4442,
+            0.566
+          ]
+        },
+        {
+          "method": "Geo60-256 (strided ::2, 256 B u8)",
+          "bytes": 256,
+          "top1_loo": 0.8493,
+          "top1_loo_ci95": [
+            0.8078,
+            0.8886
+          ],
+          "bullseye_r40": 0.4915,
+          "bullseye_r40_ci95": [
+            0.4361,
+            0.5581
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0043,
+            "ci95_low": -0.005,
+            "ci95_high": 0.0136,
+            "ci_adj_low": -0.0086,
+            "ci_adj_high": 0.0171,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.373963,
+            "significant_unadjusted": false,
+            "p_holm": 1.0,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0079,
+            "ci95_low": 0.0046,
+            "ci95_high": 0.0114,
+            "ci_adj_low": 0.0035,
+            "ci_adj_high": 0.0129,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Geo60-128 (strided ::4, 128 B u8)",
+          "bytes": 128,
+          "top1_loo": 0.8257,
+          "top1_loo_ci95": [
+            0.7793,
+            0.8693
+          ],
+          "bullseye_r40": 0.4685,
+          "bullseye_r40_ci95": [
+            0.4123,
+            0.5334
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0279,
+            "ci95_low": 0.0136,
+            "ci95_high": 0.0429,
+            "ci_adj_low": 0.0079,
+            "ci_adj_high": 0.0507,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0309,
+            "ci95_low": 0.0212,
+            "ci95_high": 0.0413,
+            "ci_adj_low": 0.0173,
+            "ci_adj_high": 0.0457,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Geo60 v3 Flat (1024 B u8, abl.)",
+          "bytes": 1024,
+          "top1_loo": 0.8021,
+          "top1_loo_ci95": [
+            0.7478,
+            0.8529
+          ],
+          "bullseye_r40": 0.4722,
+          "bullseye_r40_ci95": [
+            0.4159,
+            0.5395
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0514,
+            "ci95_low": 0.0321,
+            "ci95_high": 0.0721,
+            "ci_adj_low": 0.0243,
+            "ci_adj_high": 0.0821,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0272,
+            "ci95_low": 0.0189,
+            "ci95_high": 0.0358,
+            "ci_adj_low": 0.0152,
+            "ci_adj_high": 0.0391,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Zernike Multi-Scale int8 L1 (512 B, inf.)",
+          "bytes": 512,
+          "top1_loo": 0.8864,
+          "top1_loo_ci95": [
+            0.85,
+            0.9186
+          ],
+          "bullseye_r40": 0.5467,
+          "bullseye_r40_ci95": [
+            0.4957,
+            0.6106
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": -0.0329,
+            "ci95_low": -0.0522,
+            "ci95_high": -0.015,
+            "ci_adj_low": -0.0614,
+            "ci_adj_high": -0.0086,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0006,
+            "significant_unadjusted": true,
+            "p_holm": 0.003,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": -0.0473,
+            "ci95_low": -0.0782,
+            "ci95_high": -0.0168,
+            "ci_adj_low": -0.0911,
+            "ci_adj_high": -0.0047,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0018,
+            "significant_unadjusted": true,
+            "p_holm": 0.010799,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Fourier MS-Weighted int8 L1 (512 B, inf.)",
+          "bytes": 512,
+          "top1_loo": 0.8686,
+          "top1_loo_ci95": [
+            0.825,
+            0.9114
+          ],
+          "bullseye_r40": 0.5396,
+          "bullseye_r40_ci95": [
+            0.481,
+            0.6022
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": -0.015,
+            "ci95_low": -0.0386,
+            "ci95_high": 0.0079,
+            "ci_adj_low": -0.048,
+            "ci_adj_high": 0.0179,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.206179,
+            "significant_unadjusted": false,
+            "p_holm": 0.824718,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": -0.0402,
+            "ci95_low": -0.0749,
+            "ci95_high": -0.0056,
+            "ci_adj_low": -0.0873,
+            "ci_adj_high": 0.0088,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.022998,
+            "significant_unadjusted": true,
+            "p_holm": 0.068993,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "MOD (unadj.)"
+          }
+        },
+        {
+          "method": "Fourier 2D int8 (64 B i8)",
+          "bytes": 64,
+          "top1_loo": 0.8479,
+          "top1_loo_ci95": [
+            0.8007,
+            0.8907
+          ],
+          "bullseye_r40": 0.4931,
+          "bullseye_r40_ci95": [
+            0.4331,
+            0.5649
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0057,
+            "ci95_low": -0.025,
+            "ci95_high": 0.0371,
+            "ci_adj_low": -0.0379,
+            "ci_adj_high": 0.0507,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.735126,
+            "significant_unadjusted": false,
+            "p_holm": 1.0,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0062,
+            "ci95_low": -0.0296,
+            "ci95_high": 0.0423,
+            "ci_adj_low": -0.0456,
+            "ci_adj_high": 0.0555,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.724128,
+            "significant_unadjusted": false,
+            "p_holm": 1.0,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          }
+        },
+        {
+          "method": "Fourier 2D int8 (512 B naive ctrl)",
+          "bytes": 512,
+          "top1_loo": 0.8479,
+          "top1_loo_ci95": [
+            0.8014,
+            0.89
+          ],
+          "bullseye_r40": 0.4926,
+          "bullseye_r40_ci95": [
+            0.4326,
+            0.5638
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0057,
+            "ci95_low": -0.0243,
+            "ci95_high": 0.0364,
+            "ci_adj_low": -0.0364,
+            "ci_adj_high": 0.0507,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.732727,
+            "significant_unadjusted": false,
+            "p_holm": 1.0,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0068,
+            "ci95_low": -0.029,
+            "ci95_high": 0.043,
+            "ci_adj_low": -0.0451,
+            "ci_adj_high": 0.0563,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.70033,
+            "significant_unadjusted": false,
+            "p_holm": 1.0,
+            "significant_holm": false,
+            "ci_adj_excludes_zero": false,
+            "verdict": "TIE"
+          }
+        },
+        {
+          "method": "Fourier MC int8 (128 B i8)",
+          "bytes": 128,
+          "top1_loo": 0.7771,
+          "top1_loo_ci95": [
+            0.7221,
+            0.8314
+          ],
+          "bullseye_r40": 0.4493,
+          "bullseye_r40_ci95": [
+            0.3852,
+            0.5217
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0764,
+            "ci95_low": 0.0407,
+            "ci95_high": 0.1136,
+            "ci_adj_low": 0.027,
+            "ci_adj_high": 0.1279,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0501,
+            "ci95_low": 0.0168,
+            "ci95_high": 0.0829,
+            "ci_adj_low": 0.004,
+            "ci_adj_high": 0.0963,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0022,
+            "significant_unadjusted": true,
+            "p_holm": 0.010999,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        },
+        {
+          "method": "Fourier MC int8 (512 B naive ctrl)",
+          "bytes": 512,
+          "top1_loo": 0.765,
+          "top1_loo_ci95": [
+            0.7093,
+            0.82
+          ],
+          "bullseye_r40": 0.4492,
+          "bullseye_r40_ci95": [
+            0.385,
+            0.5217
+          ],
+          "paired_delta_loo_vs_geo60_512": {
+            "delta": 0.0886,
+            "ci95_low": 0.05,
+            "ci95_high": 0.1286,
+            "ci_adj_low": 0.037,
+            "ci_adj_high": 0.1429,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.0002,
+            "significant_unadjusted": true,
+            "p_holm": 0.0018,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          },
+          "paired_delta_bullseye_vs_geo60_512": {
+            "delta": 0.0502,
+            "ci95_low": 0.0159,
+            "ci95_high": 0.0833,
+            "ci_adj_low": 0.0027,
+            "ci_adj_high": 0.0967,
+            "family_m": 9,
+            "n_clusters": 70,
+            "n_boot": 10000,
+            "p_raw": 0.003,
+            "significant_unadjusted": true,
+            "p_holm": 0.011999,
+            "significant_holm": true,
+            "ci_adj_excludes_zero": true,
+            "verdict": "SIG (Holm)"
+          }
+        }
+      ]
+    }
+  }
+}

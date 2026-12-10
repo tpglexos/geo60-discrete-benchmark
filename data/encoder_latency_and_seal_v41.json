@@ -1,0 +1,94 @@
+{
+  "schema_version": "geo60_encoder_latency_and_seal_v41",
+  "release": "v4.1",
+  "cpu_model": "AMD Ryzen 7 5700X 8-Core Processor",
+  "pinning": "taskset -c 0 (single thread, CPU-only)",
+  "python_version": "3.12.3",
+  "numpy_version": "2.4.3",
+  "opencv_version": "4.13.0",
+  "frozen_blackbox_encoder_seal": {
+    "artifact_id": "geo60_v4_1_frozen_blackbox_encoder",
+    "primary_module_sha256": "547ac81239781987f58be81361dccf3372a25dd73289d219ee1dcd92f87e6d1e",
+    "composite_bundle_sha256": "8cf38ad2d612da01aef267f50f2a39b2fe8ff5cca0423644afabbeeaad57696e",
+    "verification_note": "Frozen opaque blackbox encoder verified byte-exact against data/mpeg7_geo60_v3.npz (Plane 0) and data/kimia_geo60_v4.npz. Published as a cryptographic anchor for future blind datasets."
+  },
+  "encoding_latency_256x256_mpeg7_1400": {
+    "Geo60-512 (frozen blackbox encoder, 512 B u8)": {
+      "n_shapes": 1400,
+      "median_ms": 1.4103,
+      "mean_ms": 1.4123,
+      "p95_ms": 1.7994,
+      "p99_ms": 1.9295,
+      "min_ms": 0.8402,
+      "max_ms": 2.2349,
+      "shapes_per_sec_1core": 709.1,
+      "bytes": 512
+    },
+    "Fourier 2D int8 (64 B i8)": {
+      "n_shapes": 1400,
+      "median_ms": 0.309,
+      "mean_ms": 0.3085,
+      "p95_ms": 0.3963,
+      "p99_ms": 0.433,
+      "min_ms": 0.1858,
+      "max_ms": 0.5446,
+      "shapes_per_sec_1core": 3236.6,
+      "bytes": 64
+    },
+    "Fourier MC int8 (128 B i8)": {
+      "n_shapes": 1400,
+      "median_ms": 0.4806,
+      "mean_ms": 0.896,
+      "p95_ms": 3.49,
+      "p99_ms": 7.9831,
+      "min_ms": 0.269,
+      "max_ms": 19.4646,
+      "shapes_per_sec_1core": 2080.6,
+      "bytes": 128
+    },
+    "Zernike Multi-Scale int8 (512 B i8)": {
+      "n_shapes": 1400,
+      "median_ms": 2.2748,
+      "mean_ms": 2.3525,
+      "p95_ms": 3.0512,
+      "p99_ms": 5.3589,
+      "min_ms": 1.3691,
+      "max_ms": 9.1675,
+      "shapes_per_sec_1core": 439.6,
+      "bytes": 512
+    },
+    "Fourier MS-Weighted int8 (512 B i8)": {
+      "n_shapes": 1400,
+      "median_ms": 1.4447,
+      "mean_ms": 1.6333,
+      "p95_ms": 2.8504,
+      "p99_ms": 5.1166,
+      "min_ms": 1.1157,
+      "max_ms": 10.8497,
+      "shapes_per_sec_1core": 692.2,
+      "bytes": 512
+    },
+    "PCA-32x32 (4096 B f32)": {
+      "n_shapes": 1400,
+      "median_ms": 1.8573,
+      "mean_ms": 1.9374,
+      "p95_ms": 2.7728,
+      "p99_ms": 3.2959,
+      "min_ms": 1.3922,
+      "max_ms": 4.1154,
+      "shapes_per_sec_1core": 538.4,
+      "bytes": 4096
+    },
+    "Hu Moments stabilized (56 B f64)": {
+      "n_shapes": 1400,
+      "median_ms": 0.0582,
+      "mean_ms": 0.0596,
+      "p95_ms": 0.0724,
+      "p99_ms": 0.0866,
+      "min_ms": 0.0558,
+      "max_ms": 0.0989,
+      "shapes_per_sec_1core": 17175.9,
+      "bytes": 56
+    }
+  }
+}

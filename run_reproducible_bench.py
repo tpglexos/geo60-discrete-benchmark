@@ -141,13 +141,125 @@ def paired_cluster_bootstrap_delta_ci95(
     boot_deltas = (ca[idx].sum(axis=1) - cb[idx].sum(axis=1)) / boot_cnts
     lo, hi = np.percentile(boot_deltas, [2.5, 97.5])
     lo_r, hi_r = round(float(lo), 4), round(float(hi), 4)
+    p_le = float(1 + int(np.sum(boot_deltas <= 0.0))) / float(len(boot_deltas) + 1)
+    p_ge = float(1 + int(np.sum(boot_deltas >= 0.0))) / float(len(boot_deltas) + 1)
+    p_raw = min(1.0, 2.0 * min(p_le, p_ge))
     sig = bool(lo_r > 0.0 or hi_r < 0.0)
     return {
         "delta": round(delta_pt, 4),
         "ci95_low": lo_r,
         "ci95_high": hi_r,
+        "p_raw": round(p_raw, 6),
         "significant": sig,
     }
+
+
+def holm_bonferroni_adjust(p_values: Sequence[float], alpha: float = 0.05) -> List[Dict[str, Any]]:
+    """Step-down Holm-Bonferroni multiple-comparison adjustment over a family of `m` p-values."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    order = sorted(range(m), key=lambda i: float(p_values[i]))
+    adj = [1.0] * m
+    running_max = 0.0
+    for rank, idx in enumerate(order):
+        mult = m - rank
+        val = min(1.0, float(p_values[idx]) * float(mult))
+        running_max = max(running_max, val)
+        adj[idx] = running_max
+    return [
+        {
+            "p_raw": round(float(p_values[i]), 6),
+            "p_holm": round(float(adj[i]), 6),
+            "significant_holm": bool(adj[i] < alpha),
+        }
+        for i in range(m)
+    ]
+
+
+def paired_cluster_bootstrap_family_holm(
+    primary_scores: Sequence[float],
+    contender_scores: Dict[str, Sequence[float]],
+    cluster_ids: Sequence[int],
+    n_boot: int = 10000,
+    seed: int = 42,
+    alpha: float = 0.05,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Paired cluster bootstrap comparing `primary - contender` across a family of `m`
+    contenders with step-down Holm-Bonferroni correction and conservative family-wise
+    Bonferroni CIs (`1 - alpha / m`).
+
+    Verdict tiers:
+      - `SIG (Holm)`      : p_holm < alpha (survives family-wise correction)
+      - `MOD (unadj.)`    : nominal 95% CI excludes 0 or p_raw < alpha, but p_holm >= alpha
+      - `TIE`             : not significant even before multiple-comparison correction
+    """
+    names = list(contender_scores.keys())
+    m = len(names)
+    if m == 0:
+        return {}
+
+    raw_results: Dict[str, Dict[str, Any]] = {}
+    p_raw_list: List[float] = []
+    # Conservative family-wise CI percentiles at 1 - alpha / m
+    tail_pct = 100.0 * (alpha / (2.0 * float(m)))
+    lo_adj_pct, hi_adj_pct = tail_pct, 100.0 - tail_pct
+
+    p_arr = np.asarray(primary_scores, dtype=np.float64)
+    c_arr = np.asarray(cluster_ids, dtype=np.int64)
+    uniq_c = np.unique(c_arr)
+    k_clusters = len(uniq_c)
+    p_cluster = np.array([float(np.mean(p_arr[c_arr == c])) for c in uniq_c], dtype=np.float64)
+    rng = np.random.default_rng(seed)
+    boot_idx = rng.integers(0, k_clusters, size=(int(n_boot), k_clusters))
+
+    for name in names:
+        b_arr = np.asarray(contender_scores[name], dtype=np.float64)
+        b_cluster = np.array([float(np.mean(b_arr[c_arr == c])) for c in uniq_c], dtype=np.float64)
+        diff_c = p_cluster - b_cluster
+        delta_pt = float(np.mean(diff_c))
+        boot_d = np.mean(diff_c[boot_idx], axis=1)
+
+        lo95, hi95 = np.percentile(boot_d, [2.5, 97.5])
+        lo_adj, hi_adj = np.percentile(boot_d, [lo_adj_pct, hi_adj_pct])
+        lo95_r, hi95_r = round(float(lo95), 4), round(float(hi95), 4)
+        lo_adj_r, hi_adj_r = round(float(lo_adj), 4), round(float(hi_adj), 4)
+
+        p_le = float(1 + int(np.sum(boot_d <= 0.0))) / float(int(n_boot) + 1)
+        p_ge = float(1 + int(np.sum(boot_d >= 0.0))) / float(int(n_boot) + 1)
+        p_raw = min(1.0, 2.0 * min(p_le, p_ge))
+        sig_unadj = bool((lo95_r > 0.0 or hi95_r < 0.0) and p_raw < alpha)
+
+        raw_results[name] = {
+            "delta": round(delta_pt, 4),
+            "ci95_low": lo95_r,
+            "ci95_high": hi95_r,
+            "ci_adj_low": lo_adj_r,
+            "ci_adj_high": hi_adj_r,
+            "family_m": m,
+            "n_clusters": k_clusters,
+            "n_boot": int(n_boot),
+            "p_raw": round(p_raw, 6),
+            "significant_unadjusted": sig_unadj,
+        }
+        p_raw_list.append(p_raw)
+
+    holm = holm_bonferroni_adjust(p_raw_list, alpha=alpha)
+    for name, h_info in zip(names, holm):
+        rec = raw_results[name]
+        rec["p_holm"] = h_info["p_holm"]
+        rec["significant_holm"] = h_info["significant_holm"]
+        # Also note whether conservative Bonferroni CI excludes zero
+        adj_ci_excl = bool(rec["ci_adj_low"] > 0.0 or rec["ci_adj_high"] < 0.0)
+        rec["ci_adj_excludes_zero"] = adj_ci_excl
+        if rec["significant_holm"]:
+            rec["verdict"] = "SIG (Holm)" if adj_ci_excl else "SIG (Holm, border CI)"
+        elif rec["significant_unadjusted"] or (rec["ci95_low"] > 0.0 or rec["ci95_high"] < 0.0):
+            rec["verdict"] = "MOD (unadj.)"
+        else:
+            rec["verdict"] = "TIE"
+    return raw_results
 
 
 def compute_cohens_d(pos_scores: Sequence[float], neg_scores: Sequence[float]) -> float:
@@ -1113,6 +1225,242 @@ def _fourier_mc_int8_vec(mask: np.ndarray) -> np.ndarray:
     v = _fourier_multicontour_vec(mask)
     peak = max(1e-8, float(np.max(np.abs(v))))
     return np.clip(np.round(v / peak * 127.0), -127, 127).astype(np.int8)
+
+
+def _fourier_2d_512b_naive_int8_vec(mask: np.ndarray) -> np.ndarray:
+    """v4.0.1 byte-matched 512 B control: naive harmonic expansion (±256 harmonics over 1024 samples)."""
+    return _fourier_2d_int8_vec(mask, n_samples=1024, n_harmonics=256)
+
+
+def _fourier_mc_512b_naive_int8_vec(mask: np.ndarray) -> np.ndarray:
+    """v4.0.1 byte-matched 512 B control: naive harmonic expansion (±128 outer + ±112 hole + 32 topo)."""
+    b = (mask > 0).astype(np.uint8) * 255
+    contours, hier = cv2.findContours(b, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    if not contours or hier is None:
+        return np.zeros(512, dtype=np.int8)
+    h0 = hier[0]
+    ext_candidates = [i for i in range(len(contours)) if h0[i, 3] == -1]
+    if not ext_candidates:
+        return np.zeros(512, dtype=np.int8)
+    ext_idx = max(ext_candidates, key=lambda i: cv2.contourArea(contours[i]))
+    ext_cnt = contours[ext_idx]
+    ext_area = max(1.0, float(cv2.contourArea(ext_cnt)))
+    ext_xy = ext_cnt.reshape(-1, 2).astype(np.float64)
+    ext_cx, ext_cy = float(np.mean(ext_xy[:, 0])), float(np.mean(ext_xy[:, 1]))
+    ext_rad = math.sqrt(ext_area / math.pi)
+    outer_fft = _contour_fft_mags(ext_xy, n_samples=512, n_harmonics=128)  # 256 dims
+
+    hole_infos: List[Tuple[float, np.ndarray, float, float, float]] = []
+    for i in range(len(contours)):
+        if h0[i, 3] == ext_idx:
+            ha = float(cv2.contourArea(contours[i]))
+            if ha >= 4.0:
+                h_xy = contours[i].reshape(-1, 2).astype(np.float64)
+                h_cx, h_cy = float(np.mean(h_xy[:, 0])), float(np.mean(h_xy[:, 1]))
+                perim = max(1e-6, float(cv2.arcLength(contours[i], True)))
+                circ = min(1.0, (4.0 * math.pi * ha) / (perim * perim))
+                hole_infos.append((ha, h_xy, h_cx, h_cy, circ))
+    hole_infos.sort(key=lambda t: t[0], reverse=True)
+
+    holes_fft = np.zeros(224, dtype=np.float32)  # ±112 harmonics
+    topo = np.zeros(32, dtype=np.float32)
+    n_holes = len(hole_infos)
+    total_hole_area = sum(t[0] for t in hole_infos)
+    hull_area = max(ext_area, float(cv2.contourArea(cv2.convexHull(ext_cnt))))
+    net_area = max(0.0, ext_area - total_hole_area)
+    topo[0] = min(float(n_holes), 8.0) / 8.0
+    topo[1] = min(1.0, total_hole_area / ext_area)
+    if n_holes > 0:
+        w_sum = 0.0
+        acc_h = np.zeros(224, dtype=np.float64)
+        for idx, (ha, h_xy, h_cx, h_cy, circ) in enumerate(hole_infos):
+            hf = _contour_fft_mags(h_xy, n_samples=256, n_harmonics=112)
+            acc_h += ha * hf.astype(np.float64)
+            w_sum += ha
+            if idx < 8:
+                topo[2 + idx] = min(1.0, ha / ext_area)
+                topo[10 + idx] = min(2.0, math.hypot(h_cx - ext_cx, h_cy - ext_cy) / max(1e-6, ext_rad)) * 0.5
+                topo[18 + idx] = circ
+        if w_sum > 1e-9:
+            acc_h /= w_sum
+            hn = float(np.linalg.norm(acc_h))
+            if hn > 1e-12:
+                holes_fft = (acc_h / hn).astype(np.float32)
+    topo[31] = max(0.0, min(1.0, (hull_area - net_area) / max(1.0, hull_area)))
+
+    vec = np.concatenate([
+        outer_fft * np.float32(0.55),
+        holes_fft * np.float32(0.35),
+        topo * np.float32(0.85),
+    ]).astype(np.float32)
+    vnorm = float(np.linalg.norm(vec))
+    if vnorm > 1e-12:
+        vec /= vnorm
+    peak = max(1e-8, float(np.max(np.abs(vec))))
+    return np.clip(np.round(vec / peak * 127.0), -127, 127).astype(np.int8)
+
+
+def _build_zernike_basis_64(max_order: int = 24) -> Tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Precompute orthogonal Zernike radial-angular basis on a 64x64 unit disk (169 (n,m) pairs)."""
+    size = 64
+    coords = (np.arange(size, dtype=np.float64) - (size - 1) / 2.0) / ((size - 1) / 2.0)
+    yy, xx = np.meshgrid(coords, coords, indexing="ij")
+    rho = np.hypot(xx, yy)
+    theta = np.arctan2(yy, xx)
+    disk = rho <= 1.0
+    r_d = rho[disk]
+    t_d = theta[disk]
+    fact = [math.factorial(k) for k in range(max_order + 1)]
+    re_list, im_list = [], []
+    for n in range(max_order + 1):
+        for m in range(0, n + 1):
+            if (n - m) % 2 != 0:
+                continue
+            rad = np.zeros_like(r_d)
+            for s in range((n - m) // 2 + 1):
+                c = ((-1) ** s) * fact[n - s] / (
+                    fact[s] * fact[(n + m) // 2 - s] * fact[(n - m) // 2 - s]
+                )
+                rad += c * (r_d ** (n - 2 * s))
+            norm = (n + 1) / math.pi
+            re_list.append((norm * rad * np.cos(m * t_d)).astype(np.float32))
+            im_list.append((-norm * rad * np.sin(m * t_d)).astype(np.float32))
+    return disk, np.stack(re_list, axis=0), np.stack(im_list, axis=0), float(np.sum(disk))
+
+
+_ZERNIKE_DISK_64, _ZERNIKE_RE_64, _ZERNIKE_IM_64, _ZERNIKE_AREA_64 = _build_zernike_basis_64(24)
+_RING64_Y, _RING64_X = np.mgrid[0:64, 0:64].astype(np.float32)
+_RING64_IDX = np.clip((np.hypot(_RING64_X - 31.5, _RING64_Y - 31.5) * (64.0 / 31.0)).astype(np.int32), 0, 63).ravel()
+_RING64_CNT = np.maximum(1, np.bincount(_RING64_IDX, minlength=64)).astype(np.float32)
+_FREQ_WEIGHT_32 = (1.0 / (1.0 + 0.12 * np.arange(32, dtype=np.float32))).astype(np.float32)
+_FREQ_WEIGHT_64 = np.concatenate([_FREQ_WEIGHT_32, _FREQ_WEIGHT_32]).astype(np.float32)
+
+
+def _center_unit_disk_64(mask: np.ndarray, target_rg: float = 12.5) -> np.ndarray:
+    """Center silhouette by centroid and normalize scale by radius of gyration onto a 64x64 disk."""
+    b = (mask > 0).astype(np.uint8)
+    M = cv2.moments(b, binaryImage=True)
+    m00 = float(M["m00"])
+    if m00 < 4.0:
+        return np.zeros((64, 64), dtype=np.float32)
+    cx = float(M["m10"]) / m00
+    cy = float(M["m01"]) / m00
+    rg = math.sqrt(max(1e-6, (float(M["mu20"]) + float(M["mu02"])) / m00))
+    ys, xs = np.nonzero(b)
+    max_r = float(np.max(np.hypot(xs - cx, ys - cy)))
+    sc = min(target_rg / max(rg, 1e-4), 29.0 / max(max_r, 1.0))
+    mat = np.array([[sc, 0.0, 31.5 - sc * cx], [0.0, sc, 31.5 - sc * cy]], dtype=np.float32)
+    warped = cv2.warpAffine((b * 255).astype(np.uint8), mat, (64, 64), flags=cv2.INTER_LINEAR, borderValue=0)
+    return warped.astype(np.float32) / np.float32(255.0)
+
+
+def _fourier_ms_weighted_512b_int8_vec(mask: np.ndarray) -> np.ndarray:
+    """Informative 512 B int8 control: frequency-weighted multi-scale Fourier + holes + radial profiles.
+
+    Allocates all 512 B to low/mid-frequency geometric signal (zero high-frequency aliasing noise):
+      - 256 B: 4 smoothing scales on 128x128 view (box k = 0, 5, 11, 21 px) x ±32 freq-weighted harmonics
+      - 128 B: Hole-aware Fourier Multi-Contour block (outer + holes + topology)
+      - 128 B: 64-bin concentric radial occupancy + 64-bin normalized interior distance-transform profile
+    """
+    b = (mask > 0).astype(np.uint8) * 255
+    b128 = (cv2.resize(b, (128, 128), interpolation=cv2.INTER_AREA) > 127).astype(np.uint8) * 255
+    ms_parts: List[np.ndarray] = []
+    for ksz, scale_w in ((0, 1.0), (5, 0.85), (11, 0.70), (21, 0.55)):
+        sm = (cv2.blur(b128, (ksz, ksz)) > 127).astype(np.uint8) * 255 if ksz > 0 else b128
+        cnts, _ = cv2.findContours(sm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        if cnts:
+            ext = max(cnts, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+            fv = _contour_fft_mags(ext, n_samples=256, n_harmonics=32) * _FREQ_WEIGHT_64
+            fn = float(np.linalg.norm(fv))
+            if fn > 1e-12:
+                fv = fv / fn
+        else:
+            fv = np.zeros(64, dtype=np.float32)
+        ms_parts.append(fv * np.float32(scale_w))
+
+    fmc = _fourier_multicontour_vec(mask) * np.float32(0.95)
+    c1 = _center_unit_disk_64(mask, target_rg=12.5)
+    dt = cv2.distanceTransform((c1 > 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+    dt_n = dt / max(1e-6, float(dt.max()))
+    rad_occ = np.bincount(_RING64_IDX, weights=c1.ravel(), minlength=64).astype(np.float32) / _RING64_CNT
+    rad_dt = np.bincount(_RING64_IDX, weights=dt_n.ravel(), minlength=64).astype(np.float32) / _RING64_CNT
+    for arr in (rad_occ, rad_dt):
+        nrm = float(np.linalg.norm(arr))
+        if nrm > 1e-12:
+            arr /= nrm
+
+    vec = np.concatenate(ms_parts + [fmc, rad_occ * np.float32(0.75), rad_dt * np.float32(0.75)]).astype(np.float32)
+    vnorm = float(np.linalg.norm(vec))
+    if vnorm > 1e-12:
+        vec /= vnorm
+    peak = max(1e-8, float(np.max(np.abs(vec))))
+    return np.clip(np.round(vec / peak * 127.0), -127, 127).astype(np.int8)
+
+
+def _zernike_512b_int8_vec(mask: np.ndarray) -> np.ndarray:
+    """Informative 512 B int8 control: Multi-Scale Orthogonal Zernike Moments (n <= 24) + Topology.
+
+    Exact 512 B int8 layout:
+      - 3 x 169 = 507 B: rotation-invariant |Z_{n,m}| magnitudes (n=0..24) over
+        (1) binary Rg-normalized disk, (2) Gaussian-smoothed disk, (3) normalized distance transform
+      - 5 B: hole count, hole area ratio, solidity, circularity, eccentricity
+    """
+    c1 = _center_unit_disk_64(mask, target_rg=12.5)
+    c2 = cv2.GaussianBlur(c1, (0, 0), sigmaX=2.2)
+    dt = cv2.distanceTransform((c1 > 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+    dt_max = float(dt.max())
+    c3 = (dt / dt_max) if dt_max > 1e-6 else c1
+
+    parts: List[np.ndarray] = []
+    for ch in (c1, c2, c3):
+        vals = ch[_ZERNIKE_DISK_64]
+        re = (_ZERNIKE_RE_64 @ vals) / _ZERNIKE_AREA_64
+        im = (_ZERNIKE_IM_64 @ vals) / _ZERNIKE_AREA_64
+        mag = np.hypot(re, im).astype(np.float32)
+        nrm = float(np.linalg.norm(mag))
+        parts.append((mag / nrm) if nrm > 1e-12 else mag)
+
+    b = (mask > 0).astype(np.uint8) * 255
+    cnts, hier = cv2.findContours(b, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
+    n_holes, hole_ratio, solidity, circ, ecc = 0.0, 0.0, 0.0, 0.0, 0.0
+    if cnts and hier is not None:
+        h0 = hier[0]
+        exts = [i for i in range(len(cnts)) if h0[i, 3] == -1]
+        if exts:
+            ei = max(exts, key=lambda i: cv2.contourArea(cnts[i]))
+            ea = max(1.0, float(cv2.contourArea(cnts[ei])))
+            ha_sum = sum(
+                float(cv2.contourArea(cnts[i]))
+                for i in range(len(cnts))
+                if h0[i, 3] == ei and cv2.contourArea(cnts[i]) >= 4.0
+            )
+            nh = sum(1 for i in range(len(cnts)) if h0[i, 3] == ei and cv2.contourArea(cnts[i]) >= 4.0)
+            hull_a = max(ea, float(cv2.contourArea(cv2.convexHull(cnts[ei]))))
+            perim = max(1e-6, float(cv2.arcLength(cnts[ei], True)))
+            n_holes = min(float(nh), 8.0) / 8.0
+            hole_ratio = min(1.0, ha_sum / ea)
+            solidity = max(0.0, min(1.0, (ea - ha_sum) / hull_a))
+            circ = min(1.0, (4.0 * math.pi * ea) / (perim * perim))
+            M = cv2.moments(b, binaryImage=True)
+            m00 = max(1.0, float(M["m00"]))
+            mu20, mu02, mu11 = M["mu20"] / m00, M["mu02"] / m00, M["mu11"] / m00
+            d = math.hypot(mu20 - mu02, 2.0 * mu11)
+            l1 = max(1e-9, 0.5 * (mu20 + mu02 + d))
+            l2 = max(0.0, 0.5 * (mu20 + mu02 - d))
+            ecc = math.sqrt(max(0.0, 1.0 - l2 / l1))
+
+    topo = np.array([n_holes, hole_ratio, solidity, circ, ecc], dtype=np.float32) * np.float32(0.4)
+    vec = np.concatenate([
+        parts[0] * np.float32(0.65),
+        parts[1] * np.float32(0.55),
+        parts[2] * np.float32(0.55),
+        topo,
+    ]).astype(np.float32)
+    vnorm = float(np.linalg.norm(vec))
+    if vnorm > 1e-12:
+        vec /= vnorm
+    peak = max(1e-8, float(np.max(np.abs(vec))))
+    return np.clip(np.round(vec / peak * 127.0), -127, 127).astype(np.int8)
 
 
 def _pca_dense_vec(mask: np.ndarray) -> np.ndarray:

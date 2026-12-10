@@ -41,7 +41,7 @@ _FORBIDDEN_TOKENS_B64: Tuple[str, ...] = (
 )
 
 _ALLOWED_THIRD_PARTY = {"numpy", "cv2"}
-_ALLOWED_LOCAL = {"run_reproducible_bench", "test_public_showcase"}
+_ALLOWED_LOCAL = {"run_reproducible_bench", "test_public_showcase", "generate_distractors_50k"}
 
 
 def _decode_forbidden_tokens() -> List[str]:
@@ -312,6 +312,62 @@ class TestPublicShowcaseAntiLeakAndPortability(unittest.TestCase):
         # Verificar tamaño fijo exacto <= 512 B de Fourier Multi-Contour
         sample_mask = bench._build_public_archetypes(256)[1]["mask"]
         self.assertLessEqual(bench._fourier_multicontour_vec(sample_mask).nbytes, 512)
+
+    def test_v41_hardening_hole_free_512b_controls_holm_and_reports(self) -> None:
+        """Verifica controles informativos 512 B, Holm-Bonferroni, distractores hole-free y reportes v4.1."""
+        import json as _json
+        import generate_distractors_50k as gd
+
+        # 1. Controles 512 B exactos (int8, 512 bytes, finitos y deterministas)
+        sample_mask = bench._build_public_archetypes(256)[3]["mask"]
+        for fn in (
+            bench._zernike_512b_int8_vec,
+            bench._fourier_ms_weighted_512b_int8_vec,
+            bench._fourier_2d_512b_naive_int8_vec,
+            bench._fourier_mc_512b_naive_int8_vec,
+        ):
+            v1 = fn(sample_mask)
+            v2 = fn(sample_mask)
+            self.assertEqual(v1.shape, (512,))
+            self.assertEqual(v1.dtype, np.int8)
+            self.assertEqual(v1.nbytes, 512)
+            self.assertTrue(np.array_equal(v1, v2))
+
+        # 2. Distractores estrictamente hole-free (euler_number == 1, 0 agujeros internos)
+        hf_masks = list(gd.iter_distractor_masks(40, seed=2026, hole_free=True))
+        self.assertEqual(len(hf_masks), 40)
+        for idx, m in enumerate(hf_masks):
+            n_ext, n_holes = gd.count_holes_and_components(m)
+            self.assertEqual((n_ext, n_holes), (1, 0), f"Distractor hole-free #{idx} falló euler==1")
+
+        # 3. Corrección paso-descendente Holm-Bonferroni
+        hb = bench.holm_bonferroni_adjust([0.001, 0.02, 0.03, 0.20], alpha=0.05)
+        self.assertAlmostEqual(hb[0]["p_holm"], 0.004, places=6)
+        self.assertTrue(hb[0]["significant_holm"])
+        self.assertAlmostEqual(hb[1]["p_holm"], 0.06, places=6)
+        self.assertFalse(hb[1]["significant_holm"])
+        self.assertAlmostEqual(hb[2]["p_holm"], 0.06, places=6)
+        self.assertFalse(hb[2]["significant_holm"])
+        self.assertAlmostEqual(hb[3]["p_holm"], 0.20, places=6)
+
+        # 4. Integridad de los reportes reales v4.1 en data/
+        p50 = _json.loads((PUBLIC_ROOT / "data" / "pareto_50k_v41_audit.json").read_text(encoding="utf-8"))
+        self.assertEqual(p50["release"], "v4.1")
+        self.assertIn("standard", p50["conditions"])
+        self.assertIn("hole_free", p50["conditions"])
+        self.assertEqual(p50["conditions"]["hole_free"]["distractors_with_holes"], 0)
+        self.assertEqual(p50["conditions"]["hole_free"]["distractors_euler1"], 48600)
+
+        seal = _json.loads((PUBLIC_ROOT / "data" / "encoder_latency_and_seal_v41.json").read_text(encoding="utf-8"))
+        self.assertEqual(seal["release"], "v4.1")
+        self.assertEqual(len(seal["frozen_blackbox_encoder_seal"]["primary_module_sha256"]), 64)
+        self.assertGreater(
+            seal["encoding_latency_256x256_mpeg7_1400"]["Geo60-512 (frozen blackbox encoder, 512 B u8)"]["median_ms"],
+            0.0,
+        )
+        self.assertTrue((PUBLIC_ROOT / "data" / "mpeg7_v41_holm_audit.json").is_file())
+        self.assertTrue((PUBLIC_ROOT / "data" / "kimia_v41_holm_audit.json").is_file())
+        self.assertTrue((PUBLIC_ROOT / "data" / "pareto_50k_v41_comparison.csv").is_file())
 
 
 if __name__ == "__main__":

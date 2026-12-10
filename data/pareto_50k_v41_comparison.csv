@@ -1,0 +1,21 @@
+condition,method,bytes,top1_loo,loo_delta_vs_geo60_512,loo_p_raw,loo_p_holm,loo_verdict,bullseye_r40,bull_delta_vs_geo60_512,bull_p_raw,bull_p_holm,bull_verdict
+standard,"Geo60-512 (Z_240 u8, primary)",512,0.88,0.0,,,PRIMARY,0.531,0.0,,,PRIMARY
+standard,"Geo60-256 (strided ::2, 256 B u8)",256,0.8736,0.0064,0.170983,0.341966,TIE,0.5242,0.0067,0.0002,0.0018,SIG (Holm)
+standard,"Geo60-128 (strided ::4, 128 B u8)",128,0.8507,0.0293,0.0002,0.0018,SIG (Holm),0.5021,0.0289,0.0002,0.0018,SIG (Holm)
+standard,"Geo60 v3 Flat (1024 B u8, abl.)",1024,0.8329,0.0471,0.0002,0.0018,SIG (Holm),0.5099,0.0211,0.0002,0.0018,SIG (Holm)
+standard,"Zernike Multi-Scale int8 L1 (512 B, inf.)",512,0.9043,-0.0243,0.0026,0.012999,SIG (Holm),0.6056,-0.0746,0.0002,0.0018,SIG (Holm)
+standard,"Fourier MS-Weighted int8 L1 (512 B, inf.)",512,0.8914,-0.0114,0.237576,0.341966,TIE,0.5665,-0.0355,0.021998,0.021998,"SIG (Holm, border CI)"
+standard,Fourier 2D int8 (64 B i8),64,0.845,0.035,0.036596,0.109789,MOD (unadj.),0.4722,0.0588,0.0022,0.006599,SIG (Holm)
+standard,Fourier 2D int8 (512 B naive ctrl),512,0.8421,0.0379,0.027397,0.109589,MOD (unadj.),0.4718,0.0592,0.0022,0.006599,SIG (Holm)
+standard,Fourier MC int8 (128 B i8),128,0.7907,0.0893,0.0002,0.0018,SIG (Holm),0.4594,0.0715,0.0002,0.0018,SIG (Holm)
+standard,Fourier MC int8 (512 B naive ctrl),512,0.785,0.095,0.0002,0.0018,SIG (Holm),0.4627,0.0683,0.0004,0.0018,SIG (Holm)
+hole_free,"Geo60-512 (Z_240 u8, primary)",512,0.8536,0.0,,,PRIMARY,0.4994,0.0,,,PRIMARY
+hole_free,"Geo60-256 (strided ::2, 256 B u8)",256,0.8493,0.0043,0.373963,1.0,TIE,0.4915,0.0079,0.0002,0.0018,SIG (Holm)
+hole_free,"Geo60-128 (strided ::4, 128 B u8)",128,0.8257,0.0279,0.0002,0.0018,SIG (Holm),0.4685,0.0309,0.0002,0.0018,SIG (Holm)
+hole_free,"Geo60 v3 Flat (1024 B u8, abl.)",1024,0.8021,0.0514,0.0002,0.0018,SIG (Holm),0.4722,0.0272,0.0002,0.0018,SIG (Holm)
+hole_free,"Zernike Multi-Scale int8 L1 (512 B, inf.)",512,0.8864,-0.0329,0.0006,0.003,SIG (Holm),0.5467,-0.0473,0.0018,0.010799,SIG (Holm)
+hole_free,"Fourier MS-Weighted int8 L1 (512 B, inf.)",512,0.8686,-0.015,0.206179,0.824718,TIE,0.5396,-0.0402,0.022998,0.068993,MOD (unadj.)
+hole_free,Fourier 2D int8 (64 B i8),64,0.8479,0.0057,0.735126,1.0,TIE,0.4931,0.0062,0.724128,1.0,TIE
+hole_free,Fourier 2D int8 (512 B naive ctrl),512,0.8479,0.0057,0.732727,1.0,TIE,0.4926,0.0068,0.70033,1.0,TIE
+hole_free,Fourier MC int8 (128 B i8),128,0.7771,0.0764,0.0002,0.0018,SIG (Holm),0.4493,0.0501,0.0022,0.010999,SIG (Holm)
+hole_free,Fourier MC int8 (512 B naive ctrl),512,0.765,0.0886,0.0002,0.0018,SIG (Holm),0.4492,0.0502,0.003,0.011999,SIG (Holm)
